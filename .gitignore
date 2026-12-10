@@ -1,0 +1,62 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Testing and linting
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Local learner data
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+
+# Local model files and caches
+models/
+weights/
+cache/
+*.safetensors
+*.gguf
+*.onnx
+
+# Generated audio
+recordings/
+audio_output/
+*.wav
+*.mp3
+
+# Runtime logs and private traces
+logs/
+traces/
+*.log
+
+# Temporary files
+tmp/
+temp/
+
+# macOS
+.DS_Store
+
+# Editor-specific local configuration
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
