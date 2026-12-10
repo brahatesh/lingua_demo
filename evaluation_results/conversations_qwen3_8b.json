@@ -1,0 +1,21 @@
+{
+  "model": "qwen3:8b",
+  "scenario_count": 5,
+  "levels_covered": ["A1", "A2", "B1"],
+  "all_exercises_completed": true,
+  "bounded_stage_transition_rate": 1.0,
+  "inference_failure_count": 0,
+  "scenarios": [
+    {"exercise_id":"introductions","level":"A1","learner_turns":5,"stage_path":[0,1,2,3,4,4],"final_difficulty":"increased","mean_assessment_ms":7634.1014,"mean_dialogue_ms":685.6858},
+    {"exercise_id":"restaurant","level":"A2","learner_turns":5,"stage_path":[0,1,2,3,4,4],"final_difficulty":"increased","mean_assessment_ms":6134.1306,"mean_dialogue_ms":980.9464},
+    {"exercise_id":"weekend","level":"B1","learner_turns":5,"stage_path":[0,1,2,3,4,4],"final_difficulty":"increased","mean_assessment_ms":6701.2052,"mean_dialogue_ms":918.2746},
+    {"exercise_id":"directions","level":"A1","learner_turns":8,"stage_path":[0,1,1,1,1,2,3,4,4],"final_difficulty":"increased","mean_assessment_ms":6421.6116,"mean_dialogue_ms":1151.9053},
+    {"exercise_id":"shopping","level":"A2","learner_turns":6,"stage_path":[0,0,1,2,3,4,4],"final_difficulty":"increased","mean_assessment_ms":7172.0675,"mean_dialogue_ms":1264.3738}
+  ],
+  "post_run_regression": {
+    "reason": "Initial directions run exposed an off-topic retry-limit bypass.",
+    "verified": true,
+    "result": "Three off-topic responses advanced with assistance, preserved objective as uncompleted, and conversation terminated normally."
+  },
+  "interpretation": "Stage transition checks are deterministic pipeline evidence, not independent linguistic review."
+}

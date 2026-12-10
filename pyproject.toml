@@ -1,0 +1,46 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "lingua-local"
+version = "0.1.0"
+description = "Local adaptive English conversation tutor"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "ollama==0.6.5",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.0.2",
+    "ruff==0.14.10",
+]
+
+[project.scripts]
+lingua = "lingua.cli:main"
+lingua-evaluate = "lingua.evaluation:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lingua"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "C4", "SIM", "D"]
+ignore = ["D203", "D213"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D"]
+
+[tool.ruff.format]
+quote-style = "double"

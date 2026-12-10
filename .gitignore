@@ -23,7 +23,7 @@ htmlcov/
 !.env.example
 
 # Local learner data
-data/
+/data/
 *.db
 *.sqlite
 *.sqlite3
@@ -57,6 +57,7 @@ temp/
 .DS_Store
 
 # Editor-specific local configuration
-.vscode/*
-!.vscode/settings.json
-!.vscode/extensions.json
+.vscode/
+
+# Internal development plans and Codex documentation
+/development_docs/

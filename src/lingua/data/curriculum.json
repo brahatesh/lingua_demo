@@ -1,0 +1,52 @@
+[
+  {
+    "exercise_id":"introductions","title":"Introducing yourself","description":"Meet someone and exchange basic personal information.","scenario":"You meet a new person at a community event.","tutor_role":"A friendly attendee","levels":["A1","A2","B1"],"learning_objectives":["greet someone","give a name","share personal information","ask a reciprocal question","close politely"],"target_skills":["simple_present","forms_of_be","question_formation","word_order","polite_requests","topic_vocabulary"],"vocabulary":["name","from","live","work","study","hobby","nice to meet you"],
+    "stages":[
+      {"stage_id":"greeting","objective":"Greet the other person.","completion_conditions":["uses a greeting"],"follow_ups":["How are you today?"],"assistance":["Try: Hello!"],"maximum_retries":2},
+      {"stage_id":"name","objective":"State a name.","completion_conditions":["provides a name"],"follow_ups":["How do you spell it?"],"assistance":["Try: My name is ..."],"maximum_retries":2},
+      {"stage_id":"background","objective":"Share where you are from, live, work, or study.","completion_conditions":["shares one background fact"],"follow_ups":["What do you like about that place?"],"assistance":["Try: I am from ..."],"maximum_retries":2},
+      {"stage_id":"interest","objective":"Share an interest or hobby.","completion_conditions":["names and describes an interest"],"follow_ups":["How often do you do it?"],"assistance":["Try: I like ..."],"maximum_retries":2},
+      {"stage_id":"reciprocal_close","objective":"Ask one reciprocal question and close politely.","completion_conditions":["asks a relevant question or closes politely"],"follow_ups":["Is there anything else you would like to ask?"],"assistance":["Try: What about you?"],"maximum_retries":2}
+    ],"level_guidance":{"A1":"Use short familiar questions and give sentence starters.","A2":"Encourage complete sentences and one follow-up detail.","B1":"Invite reasons, detail, and spontaneous reciprocal questions."},"completion_condition":"All core introduction objectives have been attempted."
+  },
+  {
+    "exercise_id":"restaurant","title":"Ordering at a restaurant","description":"Order a meal and handle a simple restaurant exchange.","scenario":"You are ordering at a casual restaurant.","tutor_role":"A server","levels":["A1","A2","B1"],"learning_objectives":["request a table","order food","answer a detail question","request the bill"],"target_skills":["indefinite_articles","definite_articles","polite_requests","question_formation","word_choice","topic_vocabulary"],"vocabulary":["table","menu","starter","main course","drink","bill","allergy"],
+    "stages":[
+      {"stage_id":"arrival","objective":"Request a table.","completion_conditions":["states party size or asks for a table"],"follow_ups":["Inside or outside?"],"assistance":["Try: A table for two, please."],"maximum_retries":2},
+      {"stage_id":"drink","objective":"Order a drink politely.","completion_conditions":["requests a drink"],"follow_ups":["Still or sparkling?"],"assistance":["Try: Could I have water, please?"],"maximum_retries":2},
+      {"stage_id":"meal","objective":"Order a meal.","completion_conditions":["names a menu item"],"follow_ups":["Would you like a side?"],"assistance":["Try: I'd like the pasta."],"maximum_retries":2},
+      {"stage_id":"detail","objective":"Answer a meal detail or unexpected situation.","completion_conditions":["answers preference, allergy, or availability question"],"follow_ups":["What would you choose instead?"],"assistance":["You can say: No onions, please."],"maximum_retries":2},
+      {"stage_id":"bill","objective":"Request the bill and close politely.","completion_conditions":["requests bill or thanks server"],"follow_ups":["How would you like to pay?"],"assistance":["Try: Could I have the bill, please?"],"maximum_retries":2}
+    ],"level_guidance":{"A1":"Use menu words, yes/no choices, and sentence starters.","A2":"Ask simple preference and substitution questions.","B1":"Add allergy, unavailable-item, or recommendation follow-ups."},"completion_condition":"Learner completes the restaurant exchange or asks to stop."
+  },
+  {
+    "exercise_id":"weekend","title":"Talking about your weekend","description":"Describe past activities and opinions.","scenario":"You chat with a colleague about the weekend.","tutor_role":"A friendly colleague","levels":["A1","A2","B1"],"learning_objectives":["describe a past activity","add time or place","describe another event","express an opinion"],"target_skills":["simple_past","irregular_past_tense","prepositions_time","prepositions_place","word_order","topic_vocabulary"],"vocabulary":["weekend","visited","went","watched","with","on Saturday","at home"],
+    "stages":[
+      {"stage_id":"opening","objective":"Respond to a weekend greeting.","completion_conditions":["acknowledges question"],"follow_ups":["Was it busy or relaxing?"],"assistance":["Try: It was good."],"maximum_retries":2},
+      {"stage_id":"activity","objective":"Describe one completed past activity.","completion_conditions":["states a past activity"],"follow_ups":["What happened next?"],"assistance":["Try: I visited ..."],"maximum_retries":2},
+      {"stage_id":"context","objective":"Explain where, when, or with whom it happened.","completion_conditions":["adds one contextual detail"],"follow_ups":["Who did you go with?"],"assistance":["Try: On Saturday, I went with ..."],"maximum_retries":2},
+      {"stage_id":"additional_event","objective":"Describe another event or experience.","completion_conditions":["adds a second event or detail"],"follow_ups":["Was anything unexpected?"],"assistance":["Try: Then I ..."],"maximum_retries":2},
+      {"stage_id":"opinion_close","objective":"Express an opinion and conclude.","completion_conditions":["expresses a feeling or opinion"],"follow_ups":["Would you do it again?"],"assistance":["Try: I enjoyed it because ..."],"maximum_retries":2}
+    ],"level_guidance":{"A1":"Use short past-time questions and strong scaffolding.","A2":"Encourage complete past-tense sentences and simple detail.","B1":"Ask for explanations, sequence, and an unexpected detail."},"completion_condition":"Learner attempts each weekend objective."
+  },
+  {
+    "exercise_id":"directions","title":"Asking for directions","description":"Ask for and confirm directions to a place.","scenario":"You need to find a place in an unfamiliar neighborhood.","tutor_role":"A helpful local person","levels":["A1","A2","B1"],"learning_objectives":["ask for a location","understand route steps","clarify a direction","confirm destination"],"target_skills":["question_formation","prepositions_place","prepositions_movement","asking_clarification","polite_requests","topic_vocabulary"],"vocabulary":["turn","left","right","straight","across","next to","corner"],
+    "stages":[
+      {"stage_id":"approach","objective":"Get attention politely.","completion_conditions":["uses a polite opening"],"follow_ups":["How can I help?"],"assistance":["Try: Excuse me."],"maximum_retries":2},
+      {"stage_id":"destination","objective":"Ask where a destination is.","completion_conditions":["asks a location question"],"follow_ups":["Are you walking?"],"assistance":["Try: Where is the station?"],"maximum_retries":2},
+      {"stage_id":"route","objective":"Respond to route instructions.","completion_conditions":["acknowledges or repeats a route step"],"follow_ups":["What do you do at the traffic light?"],"assistance":["First, go straight."],"maximum_retries":2},
+      {"stage_id":"clarify","objective":"Ask for repetition or clarification.","completion_conditions":["asks a clarification question"],"follow_ups":["Which part should I repeat?"],"assistance":["Try: Could you repeat that?"],"maximum_retries":2},
+      {"stage_id":"confirm","objective":"Confirm the destination and thank the person.","completion_conditions":["confirms location or gives thanks"],"follow_ups":["Do you know which building it is?"],"assistance":["Try: Is it next to the bank?"],"maximum_retries":2}
+    ],"level_guidance":{"A1":"Give one short route step at a time.","A2":"Use two linked steps and landmark vocabulary.","B1":"Use a longer route, alternatives, or a closed-road complication."},"completion_condition":"Learner asks, clarifies, and confirms a route."
+  },
+  {
+    "exercise_id":"shopping","title":"Shopping at a store","description":"Find an item, discuss options, and complete a purchase.","scenario":"You are shopping for clothing in a store.","tutor_role":"A store assistant","levels":["A1","A2","B1"],"learning_objectives":["ask for an item","describe size or color","ask price or try-on question","decide and close"],"target_skills":["simple_present","present_continuous","indefinite_articles","question_formation","polite_requests","topic_vocabulary"],"vocabulary":["size","color","price","fitting room","cash","card","receipt"],
+    "stages":[
+      {"stage_id":"opening","objective":"Respond to the assistant and state a need.","completion_conditions":["states an item need"],"follow_ups":["What kind are you looking for?"],"assistance":["Try: I'm looking for a shirt."],"maximum_retries":2},
+      {"stage_id":"preferences","objective":"Describe size, color, or style.","completion_conditions":["gives one preference"],"follow_ups":["Would another color work?"],"assistance":["Try: I need a medium in blue."],"maximum_retries":2},
+      {"stage_id":"price","objective":"Ask about price or availability.","completion_conditions":["asks a relevant question"],"follow_ups":["Is that within your budget?"],"assistance":["Try: How much is it?"],"maximum_retries":2},
+      {"stage_id":"try_compare","objective":"Ask to try or compare an item.","completion_conditions":["requests a try-on or comparison"],"follow_ups":["How does it fit?"],"assistance":["Try: Can I try it on?"],"maximum_retries":2},
+      {"stage_id":"purchase","objective":"Make a decision and close the purchase.","completion_conditions":["buys, declines, or asks for another option"],"follow_ups":["Would you like a receipt?"],"assistance":["Try: I'll take it, please."],"maximum_retries":2}
+    ],"level_guidance":{"A1":"Use familiar item words and simple choices.","A2":"Ask about size, color, price, and fit in full sentences.","B1":"Add comparison, return-policy, or unavailable-size challenges."},"completion_condition":"Learner makes or declines a purchase after discussing an item."
+  }
+]

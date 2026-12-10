@@ -1,0 +1,17 @@
+{
+  "model": "qwen3:8b",
+  "split": "fixed evaluation",
+  "sample_count": 50,
+  "valid_count": 49,
+  "first_attempt_structured_validity": 0.98,
+  "eventual_structured_validity": 0.98,
+  "error_detection_precision": 0.5714285714285714,
+  "error_detection_recall": 0.25,
+  "error_detection_f1": 0.34782608695652173,
+  "correct_response_false_alert_rate": 0.0,
+  "valid_correction_rate": 1.0,
+  "objective_accuracy": 0.8979591836734694,
+  "mean_assessment_latency_ms": 5996.269040816326,
+  "failed_case_ids": ["eval-17"],
+  "interpretation": "Agreement with authored expectations; not independent expert validation. Error detection and eventual structured validity miss provisional targets."
+}
