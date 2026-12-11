@@ -1,59 +1,96 @@
-"""Tests for shared automatic service pipeline and session results."""
+"""Tests for single-call conversation and delayed batch assessment."""
 
-from lingua.models import Assessment, ControllerDecision
+from lingua.config import Settings
+from lingua.models import AssessmentBatchResult, ConversationOutput, SkillObservation
 from lingua.service import TutorService
 
 
 class FakeLLM:
-    """Deterministic LLM substitute for ordinary unit tests."""
+    """Deterministic substitute tracking responsibility timing."""
 
-    def assess(self, session: object, exercise: object, learner_text: str) -> Assessment:
-        return Assessment.model_validate(
-            {
-                "objective_status": "complete",
-                "communication_clarity": "clear",
-                "response_relevance": "on_topic",
-                "assistance_required": False,
-                "skill_observations": [
-                    {
-                        "skill_id": "simple_present",
-                        "outcome": "correct",
-                        "evidence": learner_text,
-                    }
-                ],
-                "suggested_action": "advance",
-            }
+    def __init__(self) -> None:
+        self.conversation_calls = 0
+        self.assessment_calls = 0
+        self.fail_second_batch = False
+
+    def converse(self, session: object, scenario: object) -> ConversationOutput:
+        self.conversation_calls += 1
+        return ConversationOutput(
+            on_topic=True,
+            conversation_complete=False,
+            tutor_response="That sounds good. What happened next?",
         )
 
-    def generate_dialogue(
-        self, session: object, exercise: object, decision: ControllerDecision
-    ) -> str:
-        return f"Next action: {decision.action.value}"
+    def assess_batch(
+        self, session: object, scenario: object, turns: list[object]
+    ) -> AssessmentBatchResult:
+        self.assessment_calls += 1
+        ids = [turn.turn_id for turn in turns]  # type: ignore[attr-defined]
+        failed = self.fail_second_batch and self.assessment_calls == 2
+        observations = (
+            []
+            if failed
+            else [
+                SkillObservation(
+                    turn_id=ids[0],
+                    skill_id="vocabulary",
+                    outcome="correct",
+                    evidence="Hello",
+                    start=0,
+                    end=5,
+                )
+            ]
+        )
+        return AssessmentBatchResult(
+            turn_ids=ids,
+            observations=observations,
+            naturalness_suggestions=[],
+            rejected_observations=[],
+            attempts=1,
+            duration_ms=5,
+            prompt_tokens=10,
+            generated_tokens=5,
+            failed=failed,
+            error="failure" if failed else None,
+        )
 
 
-def test_shared_pipeline_and_result() -> None:
-    service = TutorService(llm=FakeLLM())  # type: ignore[arg-type]
-    session = service.start_session(
-        "learner-1", "Spanish", "A2", "Everyday conversation", "introductions"
-    )
+def test_one_call_per_turn_and_no_live_assessment() -> None:
+    fake = FakeLLM()
+    service = TutorService(llm=fake)  # type: ignore[arg-type]
+    session = service.start_session("id", "Spanish", "A2", "travel", "restaurant")
     service.opening_message(session)
+    service.process_turn(session, "Hello")
+    service.process_turn(session, "Hello again")
+    assert fake.conversation_calls == 2
+    assert fake.assessment_calls == 0
 
-    reply, assessment = service.process_turn(session, "Hello")
+
+def test_post_session_batches_and_partial_coverage() -> None:
+    fake = FakeLLM()
+    fake.fail_second_batch = True
+    service = TutorService(Settings(assessment_batch_size=2), fake)  # type: ignore[arg-type]
+    session = service.start_session("id", "Spanish", "A2", "travel", "restaurant")
+    service.opening_message(session)
+    for _ in range(4):
+        service.process_turn(session, "Hello")
+    service.terminate(session)
     result = service.result(session)
 
-    assert reply == "Next action: advance"
-    assert assessment.objective_status == "complete"
-    assert session.state.stage_index == 1
-    assert result.learner_turns == 1
-    assert result.outcome_counts["correct"] == 1
-    assert "state_transition" in result.timings_ms
+    assert fake.assessment_calls == 2
+    assert result.assessed_turn_ids == [1, 2]
+    assert result.unassessed_turn_ids == [3, 4]
+    assert not result.assessment_complete
+    assert result.assessment_duration_ms == 10
 
 
-def test_history_is_bounded_in_prompt_not_session() -> None:
-    service = TutorService(llm=FakeLLM())  # type: ignore[arg-type]
-    session = service.start_session("id", "French", "A1", "Travel", "directions")
+def test_natural_explicit_stop_skips_conversation_inference() -> None:
+    fake = FakeLLM()
+    service = TutorService(llm=fake)  # type: ignore[arg-type]
+    session = service.start_session("id", "Spanish", "A2", "travel", "restaurant")
     service.opening_message(session)
-    for text in ["Excuse me", "Where is it?", "Thank you"]:
-        service.process_turn(session, text)
+    reply = service.process_turn(session, "Please stop this conversation.")
 
-    assert len(session.messages) == 7
+    assert fake.conversation_calls == 0
+    assert session.state.termination_reason == "learner_request"
+    assert "Goodbye" in reply

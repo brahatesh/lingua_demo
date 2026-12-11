@@ -1,4 +1,6 @@
-"""Shared automatic application pipeline for terminal and evaluation use."""
+"""Shared scenario conversation and post-session assessment pipeline."""
+
+from datetime import UTC, datetime
 
 from lingua.assessment import observation_counts
 from lingua.config import Settings
@@ -6,22 +8,23 @@ from lingua.content import load_curriculum, load_taxonomy
 from lingua.controller import ConversationController
 from lingua.llm import LocalLLMClient
 from lingua.models import (
-    Assessment,
     ConversationState,
-    ExerciseDefinition,
     InstructionalLevel,
     LearnerSession,
+    LearnerTurn,
     Message,
+    ScenarioDefinition,
     SessionResult,
+    TerminationReason,
 )
-from lingua.observability import log_event, measured
+from lingua.observability import log_event
 
 
 class TutorService:
-    """Run the shared assess-transition-generate pipeline."""
+    """Run one-call learner turns and delayed batch assessment."""
 
     def __init__(self, settings: Settings | None = None, llm: LocalLLMClient | None = None) -> None:
-        """Load content and initialize application components."""
+        """Load content and initialize boundaries."""
         self.settings = settings or Settings()
         self.taxonomy = load_taxonomy()
         self.curriculum = load_curriculum(self.taxonomy)
@@ -34,91 +37,129 @@ class TutorService:
         primary_language: str,
         level: InstructionalLevel,
         learning_goal: str,
-        exercise_id: str,
+        scenario_id: str,
     ) -> LearnerSession:
-        """Create an in-memory learner session."""
-        level = InstructionalLevel(level)
-        exercise = self.curriculum[exercise_id]
-        if level not in exercise.levels:
-            raise ValueError(f"{exercise_id} does not support {level.value}")
+        """Create an in-memory session."""
+        normalized_level = InstructionalLevel(level)
+        if scenario_id not in self.curriculum:
+            raise ValueError(f"unknown scenario: {scenario_id}")
         return LearnerSession(
             learner_id=learner_id,
             primary_language=primary_language,
-            level=level,
+            level=normalized_level,
             learning_goal=learning_goal,
-            state=ConversationState(exercise_id=exercise_id, level=level),
+            state=ConversationState(scenario_id=scenario_id, level=normalized_level),
         )
 
     def opening_message(self, session: LearnerSession) -> str:
-        """Return deterministic opening for the selected scenario."""
-        exercise = self._exercise(session)
-        openings = {
-            "introductions": "Hello! Nice to meet you. How would you greet me?",
-            "restaurant": "Welcome! How can I help you with a table today?",
-            "weekend": "Hi! How was your weekend?",
-            "directions": "Hello. You look like you need help. What can I do for you?",
-            "shopping": "Hello! What are you looking for today?",
-        }
-        text = openings[exercise.exercise_id]
+        """Return authored scenario opening without inference."""
+        text = self._scenario(session).opening_dialogue
         session.messages.append(Message(role="tutor", content=text))
         return text
 
-    def process_turn(self, session: LearnerSession, learner_text: str) -> tuple[str, Assessment]:
-        """Automatically assess, transition, and generate one tutor turn."""
+    def process_turn(self, session: LearnerSession, learner_text: str) -> str:
+        """Process one learner turn using exactly one successful conversation call."""
         if session.state.completed:
             raise ValueError("conversation is already complete")
-        exercise = self._exercise(session)
-        session.messages.append(Message(role="learner", content=learner_text))
-        assessment = self.llm.assess(session, exercise, learner_text)
-        session.observations.extend(assessment.skill_observations)
-        with measured("state_transition", session.timings_ms):
-            decision = self.controller.transition(session.state, exercise, assessment)
-        log_event(
-            "state_transition",
-            exercise_id=exercise.exercise_id,
-            stage_before=decision.stage_before,
-            stage_after=decision.stage_after,
-            action=decision.action,
-            difficulty=decision.difficulty,
+        preceding = session.messages[-1].content
+        turn = LearnerTurn(
+            turn_id=len(session.state.learner_turns) + 1,
+            learner_response=learner_text,
+            preceding_tutor_response=preceding,
         )
-        reply = self.llm.generate_dialogue(session, exercise, decision)
+        session.state.learner_turns.append(turn)
+        session.messages.append(Message(role="learner", content=learner_text))
+        if self.controller.is_explicit_termination(learner_text):
+            self.controller.terminate(session)
+            reply = "Of course. Thank you for practicing with me today. Goodbye!"
+            session.messages.append(Message(role="tutor", content=reply))
+            return reply
+        output = self.llm.converse(session, self._scenario(session))
+        premature = (
+            output.conversation_complete
+            and len(session.state.learner_turns)
+            < self.settings.minimum_turns_for_natural_conclusion
+        )
+        final = self.controller.apply_output(session, output)
+        if premature:
+            reply = "Let's keep talking a little longer. What would you like to explore next?"
+        elif final and not output.conversation_complete:
+            reply = self._boundary_closing(session.state.termination_reason)
+        else:
+            reply = output.tutor_response
         session.messages.append(Message(role="tutor", content=reply))
-        return reply, assessment
+        log_event(
+            "conversation_turn",
+            scenario_id=session.state.scenario_id,
+            turn_id=turn.turn_id,
+            on_topic=output.on_topic,
+            completed=session.state.completed,
+        )
+        return reply
 
     def terminate(self, session: LearnerSession) -> None:
-        """Honor an explicit learner termination command."""
-        self.controller.terminate(session.state, self._exercise(session))
+        """Honor explicit learner termination without conversation inference."""
+        self.controller.terminate(session)
+
+    def assess_session(self, session: LearnerSession) -> None:
+        """Run assessment only after termination, preserving successful batches."""
+        if not session.state.completed:
+            raise ValueError("cannot assess an active conversation")
+        if session.state.post_session_assessed:
+            return
+        turns = session.state.learner_turns
+        size = self.settings.assessment_batch_size
+        for start in range(0, len(turns), size):
+            batch = self.llm.assess_batch(
+                session, self._scenario(session), turns[start : start + size]
+            )
+            session.assessment_batches.append(batch)
+            if not batch.failed:
+                session.observations.extend(batch.observations)
+                session.naturalness_suggestions.extend(batch.naturalness_suggestions)
+        session.state.post_session_assessed = True
 
     def result(self, session: LearnerSession) -> SessionResult:
-        """Create the structured Phase 1 session summary."""
-        exercise = self._exercise(session)
-        known = set(session.state.completed_objectives) | set(session.state.uncompleted_objectives)
-        uncompleted = list(session.state.uncompleted_objectives)
-        if session.state.completed:
-            uncompleted.extend(
-                stage.objective for stage in exercise.stages if stage.objective not in known
-            )
-        corrections = [
-            f"{observation.evidence} -> {observation.correction}"
-            for observation in session.observations
-            if observation.correction
-        ][:5]
+        """Build coverage-aware session summary after assessment."""
+        if not session.state.completed or session.state.termination_reason is None:
+            raise ValueError("session is not complete")
+        if not session.state.post_session_assessed:
+            self.assess_session(session)
+        assessed = sorted(
+            turn_id
+            for batch in session.assessment_batches
+            if not batch.failed
+            for turn_id in batch.turn_ids
+        )
+        all_turns = [turn.turn_id for turn in session.state.learner_turns]
+        ended = session.ended_at or datetime.now(UTC)
         result = SessionResult(
-            exercise_id=exercise.exercise_id,
+            scenario_id=session.state.scenario_id,
             level=session.level,
-            completed=session.state.completed,
-            terminated_by_learner=session.state.terminated_by_learner,
-            completed_objectives=session.state.completed_objectives,
-            uncompleted_objectives=uncompleted,
-            learner_turns=sum(message.role == "learner" for message in session.messages),
+            learner_turns=len(all_turns),
+            conversation_duration_ms=(ended - session.started_at).total_seconds() * 1000,
+            termination_reason=session.state.termination_reason,
             observations=session.observations,
             outcome_counts=observation_counts(session.observations),
-            representative_corrections=corrections,
-            assistance_count=len(session.state.assistance_history),
-            timings_ms=session.timings_ms,
+            representative_corrections=[
+                f"{item.evidence} -> {item.correction}"
+                for item in session.observations
+                if item.correction
+            ][:5],
+            naturalness_suggestions=session.naturalness_suggestions[:5],
+            assessed_turn_ids=assessed,
+            unassessed_turn_ids=sorted(set(all_turns) - set(assessed)),
+            assessment_complete=len(assessed) == len(all_turns),
+            assessment_duration_ms=sum(batch.duration_ms for batch in session.assessment_batches),
         )
         log_event("session_completion", **result.model_dump(mode="json", exclude={"observations"}))
         return result
 
-    def _exercise(self, session: LearnerSession) -> ExerciseDefinition:
-        return self.curriculum[session.state.exercise_id]
+    def _scenario(self, session: LearnerSession) -> ScenarioDefinition:
+        return self.curriculum[session.state.scenario_id]
+
+    @staticmethod
+    def _boundary_closing(reason: TerminationReason | None) -> str:
+        if reason == TerminationReason.MAXIMUM_TURNS:
+            return "We've reached the end of our practice. Thank you for the conversation!"
+        return "Let's finish here for today. Thank you for practicing with me!"

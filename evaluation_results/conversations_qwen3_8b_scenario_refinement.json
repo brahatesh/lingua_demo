@@ -1,0 +1,513 @@
+{
+  "model": "qwen3:8b",
+  "baseline_mean_turn_latency_ms": 10319.0,
+  "conversation_latency_ms": {
+    "mean": 2747.9182004611243,
+    "median": 2688.700187500217,
+    "p95": 3758.4568330057664
+  },
+  "conversation_turns": 26,
+  "conversation_inference_calls": 26,
+  "post_session_assessment_duration_ms": 45631.19416698464,
+  "usage": {
+    "prompt_tokens": 32646,
+    "generated_tokens": 2083
+  },
+  "scenarios": [
+    {
+      "scenario_id": "introductions",
+      "level": "A1",
+      "learner_turns": 5,
+      "conversation_inference_calls": 5,
+      "termination_reason": "natural_conclusion",
+      "assessment_complete": true,
+      "assessment_duration_ms": 9897.330374995363,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Hi, I'm Maya. Nice to meet you! What's your name?"
+        },
+        {
+          "role": "learner",
+          "content": "Hello, I am Ana."
+        },
+        {
+          "role": "tutor",
+          "content": "Hi Ana! I'm Maya. I live in Bristol and I study graphic design. What do you do?"
+        },
+        {
+          "role": "learner",
+          "content": "I from Peru."
+        },
+        {
+          "role": "tutor",
+          "content": "Oh, you're from Peru! That's lovely. Do you like cooking or hiking?"
+        },
+        {
+          "role": "learner",
+          "content": "I like music."
+        },
+        {
+          "role": "tutor",
+          "content": "That's great! Do you play any instruments?"
+        },
+        {
+          "role": "learner",
+          "content": "What do you study?"
+        },
+        {
+          "role": "tutor",
+          "content": "I study graphic design. It's really interesting! Do you have any hobbies?"
+        },
+        {
+          "role": "learner",
+          "content": "Nice meeting you."
+        },
+        {
+          "role": "tutor",
+          "content": "Nice meeting you too! Let's keep in touch. Have a great day!"
+        }
+      ],
+      "observations": [
+        {
+          "turn_id": 2,
+          "skill_id": "subject_verb_agreement",
+          "outcome": "incorrect",
+          "evidence": "I from Peru.",
+          "correction": "I am from Peru.",
+          "start": 0,
+          "end": 12
+        },
+        {
+          "turn_id": 2,
+          "skill_id": "vocabulary",
+          "outcome": "incorrect",
+          "evidence": "I from Peru.",
+          "correction": "I am from Peru.",
+          "start": 0,
+          "end": 12
+        },
+        {
+          "turn_id": 3,
+          "skill_id": "question_formation",
+          "outcome": "incorrect",
+          "evidence": "I like music.",
+          "correction": "Do you like music?",
+          "start": 0,
+          "end": 13
+        },
+        {
+          "turn_id": 4,
+          "skill_id": "question_formation",
+          "outcome": "correct",
+          "evidence": "What do you study?",
+          "correction": null,
+          "start": 0,
+          "end": 18
+        },
+        {
+          "turn_id": 5,
+          "skill_id": "functional_communication",
+          "outcome": "correct",
+          "evidence": "Nice meeting you.",
+          "correction": null,
+          "start": 0,
+          "end": 17
+        }
+      ]
+    },
+    {
+      "scenario_id": "restaurant",
+      "level": "A2",
+      "learner_turns": 6,
+      "conversation_inference_calls": 6,
+      "termination_reason": "learner_request",
+      "assessment_complete": true,
+      "assessment_duration_ms": 11309.234041997115,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Welcome to Olive & Oak! Would you prefer a window table inside or our covered patio?"
+        },
+        {
+          "role": "learner",
+          "content": "Is patio quiet?"
+        },
+        {
+          "role": "tutor",
+          "content": "Yes, the patio is covered and quite quiet. Would you like to sit there or would you prefer a window table inside?"
+        },
+        {
+          "role": "learner",
+          "content": "What vegetarian food do you have?"
+        },
+        {
+          "role": "tutor",
+          "content": "We have two vegetarian options: the Margherita pizza and the mushroom risotto. Would you like to try one of these, or would you prefer something else?"
+        },
+        {
+          "role": "learner",
+          "content": "What is in risotto?"
+        },
+        {
+          "role": "tutor",
+          "content": "The mushroom risotto is made with rice, mushrooms, vegetable stock, and parmesan. Would you like to order it, or would you prefer to look at the full menu?"
+        },
+        {
+          "role": "learner",
+          "content": "How much is it?"
+        },
+        {
+          "role": "tutor",
+          "content": "The mushroom risotto is \u00a314. Would you like to order it, or would you prefer to look at the full menu?"
+        },
+        {
+          "role": "learner",
+          "content": "I would like it and water."
+        },
+        {
+          "role": "tutor",
+          "content": "Great choice! Your mushroom risotto and water will be prepared shortly. Would you like any additional items or assistance with anything else?"
+        },
+        {
+          "role": "learner",
+          "content": "Card, please."
+        },
+        {
+          "role": "tutor",
+          "content": "Your order for the mushroom risotto and water will be processed with card payment. Your food will be ready shortly. Enjoy your meal at Olive & Oak!"
+        }
+      ],
+      "observations": [
+        {
+          "turn_id": 1,
+          "skill_id": "question_formation",
+          "outcome": "incorrect",
+          "evidence": "Is patio quiet?",
+          "correction": "Is the patio quiet?",
+          "start": 0,
+          "end": 15
+        },
+        {
+          "turn_id": 3,
+          "skill_id": "vocabulary",
+          "outcome": "correct",
+          "evidence": "What is in risotto?",
+          "correction": null,
+          "start": 0,
+          "end": 19
+        },
+        {
+          "turn_id": 4,
+          "skill_id": "question_formation",
+          "outcome": "correct",
+          "evidence": "How much is it?",
+          "correction": null,
+          "start": 0,
+          "end": 15
+        },
+        {
+          "turn_id": 5,
+          "skill_id": "articles",
+          "outcome": "incorrect",
+          "evidence": "I would like it and water.",
+          "correction": "I would like it and a water.",
+          "start": 0,
+          "end": 26
+        },
+        {
+          "turn_id": 6,
+          "skill_id": "functional_communication",
+          "outcome": "correct",
+          "evidence": "Card, please.",
+          "correction": null,
+          "start": 0,
+          "end": 13
+        }
+      ]
+    },
+    {
+      "scenario_id": "weekend",
+      "level": "B1",
+      "learner_turns": 5,
+      "conversation_inference_calls": 5,
+      "termination_reason": "learner_request",
+      "assessment_complete": true,
+      "assessment_duration_ms": 6306.16187499254,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Hi! How was your weekend?"
+        },
+        {
+          "role": "learner",
+          "content": "I goed hiking on Saturday."
+        },
+        {
+          "role": "tutor",
+          "content": "That sounds nice! Did you go hiking alone or with someone?"
+        },
+        {
+          "role": "learner",
+          "content": "The trail was difficult but beautiful."
+        },
+        {
+          "role": "tutor",
+          "content": "That sounds nice! Did you go hiking alone or with someone?"
+        },
+        {
+          "role": "learner",
+          "content": "What did you do?"
+        },
+        {
+          "role": "tutor",
+          "content": "I visited a lakeside market on Saturday and watched a comedy film on Sunday. What did you do?"
+        },
+        {
+          "role": "learner",
+          "content": "That market sounds interesting."
+        },
+        {
+          "role": "tutor",
+          "content": "I'm glad you liked the idea! Did you go hiking in a particular place or with any friends?"
+        },
+        {
+          "role": "learner",
+          "content": "I would go again."
+        },
+        {
+          "role": "tutor",
+          "content": "That's great to hear! Did you enjoy the hiking experience overall?"
+        }
+      ],
+      "observations": [
+        {
+          "turn_id": 1,
+          "skill_id": "past_tense",
+          "outcome": "incorrect",
+          "evidence": "goed",
+          "correction": "went",
+          "start": 2,
+          "end": 6
+        },
+        {
+          "turn_id": 4,
+          "skill_id": "vocabulary",
+          "outcome": "correct",
+          "evidence": "That market sounds interesting.",
+          "correction": null,
+          "start": 0,
+          "end": 31
+        },
+        {
+          "turn_id": 5,
+          "skill_id": "negation",
+          "outcome": "incorrect",
+          "evidence": "I would go again.",
+          "correction": "I would have gone again.",
+          "start": 0,
+          "end": 17
+        }
+      ]
+    },
+    {
+      "scenario_id": "directions",
+      "level": "A1",
+      "learner_turns": 5,
+      "conversation_inference_calls": 5,
+      "termination_reason": "natural_conclusion",
+      "assessment_complete": true,
+      "assessment_duration_ms": 8241.741582998657,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Hello! Where would you like to go in Maple Quarter?"
+        },
+        {
+          "role": "learner",
+          "content": "Where station?"
+        },
+        {
+          "role": "tutor",
+          "content": "Central Station is two blocks east of the Clock Tower. Let me show you the way."
+        },
+        {
+          "role": "learner",
+          "content": "I don't understand."
+        },
+        {
+          "role": "tutor",
+          "content": "Okay, let me explain again. The Clock Tower is where Market Street and River Road meet. From there, walk straight east for two blocks, and you'll reach Central Station."
+        },
+        {
+          "role": "learner",
+          "content": "Clock Tower then east?"
+        },
+        {
+          "role": "tutor",
+          "content": "Yes, that's right. From the Clock Tower, walk straight east for two blocks, and you'll arrive at Central Station. Would you like to take the bus or walk?"
+        },
+        {
+          "role": "learner",
+          "content": "Can I take bus?"
+        },
+        {
+          "role": "tutor",
+          "content": "Bus 4 stops at Central Station. You can take the bus from the Clock Tower or walk to the bus stop. Which would you prefer?"
+        },
+        {
+          "role": "learner",
+          "content": "Thank you, goodbye."
+        },
+        {
+          "role": "tutor",
+          "content": "You're welcome! If you need more help, feel free to ask. Have a great day!"
+        }
+      ],
+      "observations": [
+        {
+          "turn_id": 1,
+          "skill_id": "question_formation",
+          "outcome": "incorrect",
+          "evidence": "Where station?",
+          "correction": "Where is the station?",
+          "start": 0,
+          "end": 14
+        },
+        {
+          "turn_id": 3,
+          "skill_id": "prepositions",
+          "outcome": "incorrect",
+          "evidence": "Clock Tower then east?",
+          "correction": "Clock Tower, then go east?",
+          "start": 0,
+          "end": 22
+        },
+        {
+          "turn_id": 4,
+          "skill_id": "question_formation",
+          "outcome": "incorrect",
+          "evidence": "Can I take bus?",
+          "correction": "Can I take the bus?",
+          "start": 0,
+          "end": 15
+        },
+        {
+          "turn_id": 5,
+          "skill_id": "functional_communication",
+          "outcome": "correct",
+          "evidence": "Thank you, goodbye.",
+          "correction": null,
+          "start": 0,
+          "end": 19
+        }
+      ]
+    },
+    {
+      "scenario_id": "shopping",
+      "level": "B1",
+      "learner_turns": 5,
+      "conversation_inference_calls": 5,
+      "termination_reason": "learner_request",
+      "assessment_complete": true,
+      "assessment_duration_ms": 9876.726292000967,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Welcome to North & Pine! What are you looking for today?"
+        },
+        {
+          "role": "learner",
+          "content": "Do you have a navy linen shirt in medium?"
+        },
+        {
+          "role": "tutor",
+          "content": "Yes, we do. Let me check for you. I see we have a navy linen shirt in medium. Would you like to try it on in the fitting room?"
+        },
+        {
+          "role": "learner",
+          "content": "How much does it cost?"
+        },
+        {
+          "role": "tutor",
+          "content": "The navy linen shirt in medium is \u00a332. Would you like to try it on, or would you prefer to check the availability of another size?"
+        },
+        {
+          "role": "learner",
+          "content": "Where can I try it on?"
+        },
+        {
+          "role": "tutor",
+          "content": "The fitting room is at the back beside the mirrors. Would you like me to show you the way, or would you prefer to look around first?"
+        },
+        {
+          "role": "learner",
+          "content": "What is the return policy?"
+        },
+        {
+          "role": "tutor",
+          "content": "We offer a 30-day return policy for unused items with a receipt. Would you like to try the shirt on now, or would you prefer to check another item first?"
+        },
+        {
+          "role": "learner",
+          "content": "I'll take it, thanks."
+        },
+        {
+          "role": "tutor",
+          "content": "Great! I'll go ahead and process your purchase. Would you like to pay with cash, card, or contactless?"
+        }
+      ],
+      "observations": [
+        {
+          "turn_id": 1,
+          "skill_id": "question_formation",
+          "outcome": "correct",
+          "evidence": "Do you have a navy linen shirt in medium?",
+          "correction": null,
+          "start": 0,
+          "end": 41
+        },
+        {
+          "turn_id": 2,
+          "skill_id": "vocabulary",
+          "outcome": "correct",
+          "evidence": "How much does it cost?",
+          "correction": null,
+          "start": 0,
+          "end": 22
+        },
+        {
+          "turn_id": 3,
+          "skill_id": "question_formation",
+          "outcome": "correct",
+          "evidence": "Where can I try it on?",
+          "correction": null,
+          "start": 0,
+          "end": 22
+        },
+        {
+          "turn_id": 4,
+          "skill_id": "question_formation",
+          "outcome": "correct",
+          "evidence": "What is the return policy?",
+          "correction": null,
+          "start": 0,
+          "end": 26
+        },
+        {
+          "turn_id": 5,
+          "skill_id": "functional_communication",
+          "outcome": "correct",
+          "evidence": "I'll take it, thanks.",
+          "correction": null,
+          "start": 0,
+          "end": 21
+        }
+      ]
+    }
+  ],
+  "manual_review_required": [
+    "Leading-response quality and fact consistency require transcript inspection.",
+    "No question-mark-only scoring is used."
+  ]
+}

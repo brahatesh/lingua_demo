@@ -1,0 +1,27 @@
+{
+  "source": "conversations_qwen3_8b_scenario_refinement.json",
+  "method": "Manual inspection using explicit leading-response and scenario-consistency rubrics",
+  "leading_responses": {
+    "eligible_non_final_responses": 23,
+    "passed": 19,
+    "failed": 4,
+    "rate": 0.8260869565,
+    "failure_notes": [
+      "Weekend turn 2 repeated the previous question instead of following the learner's new detail.",
+      "Weekend turn 3 answered the learner, then repeated a question already answered earlier.",
+      "Directions turn 1 supplied a fact but no clear question, request, choice, or invitation.",
+      "Directions turn 2 rephrased the route but supplied no clear response opportunity."
+    ]
+  },
+  "scenario_consistency": {
+    "reviewed_tutor_responses": 26,
+    "factually_consistent": 26,
+    "role_consistent": 26,
+    "unsupported_established_facts": 0,
+    "notes": "Restaurant, shopping, and directions facts matched supplied authoritative context."
+  },
+  "limitations": [
+    "Review was performed by implementation agent, not independent raters.",
+    "Small scripted sample is suitable for prototype inspection, not general quality claims."
+  ]
+}

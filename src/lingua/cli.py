@@ -1,4 +1,4 @@
-"""Readable terminal interface for Lingua Phase 1."""
+"""Terminal interface for scenario conversation and delayed feedback."""
 
 import json
 
@@ -10,7 +10,7 @@ from lingua.service import TutorService
 
 
 def _choose(prompt: str, options: list[str]) -> str:
-    """Prompt until the user selects a numbered option."""
+    """Prompt until user selects one listed option."""
     while True:
         print(f"\n{prompt}")
         for index, option in enumerate(options, start=1):
@@ -24,26 +24,36 @@ def _choose(prompt: str, options: list[str]) -> str:
 def _print_summary(result_json: str) -> None:
     data = json.loads(result_json)
     print("\nSession summary")
-    print(f"Completed: {data['completed']}")
+    print(f"Scenario: {data['scenario_id']}")
+    print(f"Level: {data['level']}")
     print(f"Learner turns: {data['learner_turns']}")
-    print(f"Completed objectives: {len(data['completed_objectives'])}")
-    print(f"Uncompleted objectives: {len(data['uncompleted_objectives'])}")
-    print(f"Skill observations: {data['outcome_counts']}")
+    print(f"Termination: {data['termination_reason']}")
+    print(f"Linguistic observations: {data['outcome_counts']}")
+    print(
+        f"Assessment coverage: {len(data['assessed_turn_ids'])}/{data['learner_turns']} turns; "
+        f"{data['assessment_duration_ms']:.0f} ms"
+    )
     if data["representative_corrections"]:
         print("Representative corrections:")
         for correction in data["representative_corrections"]:
             print(f"  - {correction}")
+    if data["naturalness_suggestions"]:
+        print("Optional naturalness suggestions:")
+        for suggestion in data["naturalness_suggestions"]:
+            print(f"  - {suggestion}")
+    if data["unassessed_turn_ids"]:
+        print(f"Unassessed learner turns: {data['unassessed_turn_ids']}")
 
 
 def main() -> None:
-    """Run an interactive local conversation."""
+    """Run interactive local conversation and automatic final assessment."""
     settings = Settings()
     configure_logging(settings.log_level)
     service = TutorService(settings)
     print("Lingua — local English conversation practice")
     try:
         model_status = service.llm.check_model()
-        print(f"Local model ready: {model_status['model']}")
+        print(f"Local models ready: {', '.join(model_status['models'])}")
     except InferenceError as error:
         raise SystemExit(f"Cannot start local inference: {error}") from error
 
@@ -54,38 +64,29 @@ def main() -> None:
         "Learning goal",
         ["Everyday conversation", "Travel", "Work or study", "Build confidence"],
     )
-    exercises = list(service.curriculum.values())
-    title = _choose("Conversation exercise", [item.title for item in exercises])
-    exercise = next(item for item in exercises if item.title == title)
-    session = service.start_session(learner_id, primary_language, level, goal, exercise.exercise_id)
-    print("\nCommands: /help, /assessment, /quit")
+    scenarios = list(service.curriculum.values())
+    title = _choose("Conversation scenario", [item.title for item in scenarios])
+    scenario = next(item for item in scenarios if item.title == title)
+    session = service.start_session(learner_id, primary_language, level, goal, scenario.scenario_id)
+    print("\nCommands: /help, /quit")
     print(f"\nTutor: {service.opening_message(session)}")
-    last_assessment = None
     while not session.state.completed:
         learner_text = input("\nYou: ").strip()
         if not learner_text:
             print("Enter a response or /help.")
             continue
         if learner_text == "/help":
-            print("Reply naturally. Use /assessment for last structured result or /quit to stop.")
-            continue
-        if learner_text == "/assessment":
-            print(
-                last_assessment.model_dump_json(indent=2)
-                if last_assessment
-                else "No assessment yet."
-            )
+            print("Reply naturally. Use /quit to end and receive feedback.")
             continue
         if learner_text == "/quit":
             service.terminate(session)
             break
         try:
-            reply, last_assessment = service.process_turn(session, learner_text)
+            print(f"Tutor: {service.process_turn(session, learner_text)}")
         except InferenceError as error:
             print(f"Local model error: {error}")
-            print("Your response was not scored. Retry or use /quit.")
-            continue
-        print(f"Tutor: {reply}")
+            print("Your response was retained. Retry or use /quit.")
+    print("\nConversation concluded. Performing linguistic assessment...")
     result = service.result(session)
     _print_summary(result.model_dump_json())
 

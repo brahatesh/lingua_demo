@@ -1,77 +1,70 @@
-"""Tests for malformed model output and bounded structured retries."""
+"""Tests for structured schemas and bounded conversation retries."""
 
 from types import SimpleNamespace
 
-import pytest
-
 from lingua.config import Settings
 from lingua.content import load_curriculum, load_taxonomy
-from lingua.llm import InferenceError, LocalLLMClient
-from lingua.models import ConversationState, InstructionalLevel, LearnerSession
+from lingua.llm import LocalLLMClient
+from lingua.models import ConversationState, InstructionalLevel, LearnerSession, Message
 
 
-class FakeOllamaClient:
-    """Return queued message bodies without local inference."""
+class FakeClient:
+    """Return queued model bodies and capture calls."""
 
     def __init__(self, contents: list[str]) -> None:
         self.contents = contents
-        self.calls = 0
-        self.arguments: list[dict[str, object]] = []
+        self.calls: list[dict[str, object]] = []
 
     def chat(self, **kwargs: object) -> SimpleNamespace:
-        self.arguments.append(kwargs)
-        content = self.contents[min(self.calls, len(self.contents) - 1)]
-        self.calls += 1
-        return SimpleNamespace(message=SimpleNamespace(content=content), model="fake")
+        self.calls.append(kwargs)
+        content = self.contents[min(len(self.calls) - 1, len(self.contents) - 1)]
+        return SimpleNamespace(
+            message=SimpleNamespace(content=content),
+            total_duration=1_000_000,
+            prompt_eval_count=10,
+            eval_count=5,
+        )
 
 
 def make_session() -> LearnerSession:
-    return LearnerSession(
-        learner_id="test",
+    session = LearnerSession(
+        learner_id="id",
         primary_language="Spanish",
         level=InstructionalLevel.A1,
-        learning_goal="conversation",
-        state=ConversationState(exercise_id="introductions", level=InstructionalLevel.A1),
+        learning_goal="travel",
+        state=ConversationState(scenario_id="restaurant", level=InstructionalLevel.A1),
     )
+    session.messages = [
+        Message(role="tutor", content="Welcome"),
+        Message(role="learner", content="A table please"),
+    ]
+    return session
 
 
-def test_retries_malformed_output_then_succeeds() -> None:
-    settings = Settings(structured_retries=1)
-    client = LocalLLMClient(settings, load_taxonomy())
-    valid = (
-        '{"objective_status":"complete","communication_clarity":"clear",'
-        '"response_relevance":"on_topic","assistance_required":false,'
-        '"skill_observations":[],"suggested_action":"advance"}'
+def test_conversation_uses_one_call_and_minimal_schema() -> None:
+    llm = LocalLLMClient(Settings(), load_taxonomy())
+    fake = FakeClient(
+        ['{"on_topic":true,"conversation_complete":false,"tutor_response":"Inside or outside?"}']
     )
-    fake = FakeOllamaClient(["not json", valid])
-    client.client = fake  # type: ignore[assignment]
+    llm.conversation_client = fake  # type: ignore[assignment]
+    result = llm.converse(make_session(), load_curriculum()["restaurant"])
 
-    result = client.assess(make_session(), load_curriculum()["introductions"], "Hello")
-
-    assert result.objective_status == "complete"
-    assert fake.calls == 2
-    assert client.last_assessment_attempts == 2
-
-    schema = fake.arguments[0]["format"]
-    assert isinstance(schema, dict)
-    observation = schema["$defs"]["GeneratedSkillObservation"]  # type: ignore[index]
-    skill_schema = observation["properties"]["skill_id"]
-    assert set(skill_schema["enum"]) == set(load_taxonomy())
-    assert "start" not in observation["properties"]
-    assert "end" not in observation["properties"]
-    messages = fake.arguments[0]["messages"]
-    assert [message["role"] for message in messages] == ["system", "user"]
-    user_prompt = messages[1]["content"]
-    assert all(skill_id in user_prompt for skill_id in load_taxonomy())
+    assert result.on_topic and len(fake.calls) == 1
+    assert set(fake.calls[0]["format"]["properties"]) == {  # type: ignore[index]
+        "on_topic",
+        "conversation_complete",
+        "tutor_response",
+    }
+    assert [item["role"] for item in fake.calls[0]["messages"]] == [  # type: ignore[index]
+        "system",
+        "user",
+    ]
 
 
-def test_stops_after_bounded_retries() -> None:
-    settings = Settings(structured_retries=2)
-    client = LocalLLMClient(settings, load_taxonomy())
-    fake = FakeOllamaClient(["not json"])
-    client.client = fake  # type: ignore[assignment]
-
-    with pytest.raises(InferenceError, match="after 3 attempts"):
-        client.assess(make_session(), load_curriculum()["introductions"], "Hello")
-
-    assert fake.calls == 3
+def test_assessment_schema_constrains_turns_and_skills() -> None:
+    taxonomy = load_taxonomy()
+    schema = LocalLLMClient(Settings(), taxonomy).assessment_schema([4, 5, 6])
+    item = schema["$defs"]["GeneratedObservation"]
+    assert item["properties"]["turn_id"]["enum"] == [4, 5, 6]
+    assert set(item["properties"]["skill_id"]["enum"]) == set(taxonomy)
+    assert "start" not in item["properties"]

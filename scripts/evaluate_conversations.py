@@ -1,157 +1,151 @@
-"""Run five fixed end-to-end local-model conversation scenarios."""
+"""Run representative local scenario conversations and retain transcripts."""
 
 import json
+from pathlib import Path
 from statistics import mean, median
 from time import perf_counter
 
-from lingua.llm import InferenceError
 from lingua.models import InstructionalLevel
 from lingua.service import TutorService
 
-SCENARIOS = [
+CASES = [
     (
         "introductions",
         InstructionalLevel.A1,
-        ["Hello!", "My name is Mia.", "I am from Peru.", "I like music.", "What about you?"],
+        [
+            "Hello, I am Ana.",
+            "I from Peru.",
+            "I like music.",
+            "What do you study?",
+            "Nice meeting you.",
+        ],
     ),
     (
         "restaurant",
         InstructionalLevel.A2,
         [
-            "A table for two, please.",
-            "Water, please.",
-            "I want pasta.",
-            "No cheese, please.",
-            "Could I have the bill?",
+            "Is patio quiet?",
+            "What vegetarian food do you have?",
+            "What is in risotto?",
+            "How much is it?",
+            "I would like it and water.",
+            "Card, please.",
         ],
     ),
     (
         "weekend",
         InstructionalLevel.B1,
         [
-            "It was excellent.",
-            "I went hiking.",
-            "I went with two friends on Saturday.",
-            "Then we ate at a small cafe.",
-            "I loved it because the view was beautiful.",
+            "I goed hiking on Saturday.",
+            "The trail was difficult but beautiful.",
+            "What did you do?",
+            "That market sounds interesting.",
+            "I would go again.",
         ],
     ),
     (
         "directions",
         InstructionalLevel.A1,
         [
-            "Excuse me.",
-            "I don't know.",
-            "I don't know.",
-            "I don't know.",
-            "I need the station.",
-            "Go straight.",
-            "Again, please?",
-            "Is it next to the bank? Thank you.",
+            "Where station?",
+            "I don't understand.",
+            "Clock Tower then east?",
+            "Can I take bus?",
+            "Thank you, goodbye.",
         ],
     ),
     (
         "shopping",
-        InstructionalLevel.A2,
+        InstructionalLevel.B1,
         [
-            "My dog likes parks.",
-            "I'm looking for a jacket.",
-            "I need a blue medium.",
-            "How much is it?",
-            "Can I try it on?",
-            "I'll take it, please.",
+            "Do you have a navy linen shirt in medium?",
+            "How much does it cost?",
+            "Where can I try it on?",
+            "What is the return policy?",
+            "I'll take it, thanks.",
         ],
     ),
 ]
 
 
+def percentile_95(values: list[float]) -> float:
+    """Return nearest-rank P95 for a nonempty sample."""
+    return sorted(values)[max(0, int(0.95 * len(values) + 0.9999) - 1)]
+
+
 def main() -> None:
-    """Execute scenarios and print sanitized adherence and termination results."""
+    """Execute five scenarios and write sanitized measured output."""
     service = TutorService()
-    results = []
-    all_turn_latencies: list[float] = []
-    total_prompt_tokens = 0
-    total_generated_tokens = 0
-    for exercise_id, level, responses in SCENARIOS:
+    service.llm.check_model()
+    all_latencies: list[float] = []
+    results: list[dict[str, object]] = []
+    prompt_tokens = generated_tokens = assessment_ms = 0
+    for scenario_id, level, learner_responses in CASES:
         session = service.start_session(
-            "evaluation", "not specified", level, "evaluation", exercise_id
+            "evaluation", "not specified", level, "evaluation", scenario_id
         )
-        service.opening_message(session)
-        stages = [session.state.stage_index]
-        failures = []
-        turn_latencies = []
-        for response in responses:
+        opening = service.opening_message(session)
+        transcript = [{"role": "tutor", "content": opening}]
+        calls = 0
+        for learner_text in learner_responses:
             if session.state.completed:
                 break
-            try:
-                started = perf_counter()
-                service.process_turn(session, response)
-                turn_latencies.append((perf_counter() - started) * 1000)
-                for usage in service.llm.last_assessment_usage:
-                    total_prompt_tokens += int(usage["prompt_tokens"] or 0)
-                    total_generated_tokens += int(usage["generated_tokens"] or 0)
-                total_prompt_tokens += int(
-                    service.llm.last_dialogue_usage.get("prompt_tokens") or 0
-                )
-                total_generated_tokens += int(
-                    service.llm.last_dialogue_usage.get("generated_tokens") or 0
-                )
-            except InferenceError as error:
-                failures.append(str(error))
-            stages.append(session.state.stage_index)
+            started = perf_counter()
+            tutor_text = service.process_turn(session, learner_text)
+            latency = (perf_counter() - started) * 1000
+            all_latencies.append(latency)
+            calls += service.llm.last_conversation_attempts
+            for usage in service.llm.last_conversation_usage:
+                prompt_tokens += int(usage["prompt_tokens"])
+                generated_tokens += int(usage["generated_tokens"])
+            transcript.extend(
+                [
+                    {"role": "learner", "content": learner_text},
+                    {"role": "tutor", "content": tutor_text},
+                ]
+            )
         if not session.state.completed:
             service.terminate(session)
         summary = service.result(session)
-        all_turn_latencies.extend(turn_latencies)
-        bounded = all(
-            after in {before, before + 1} for before, after in zip(stages, stages[1:], strict=False)
-        )
+        assessment_ms += summary.assessment_duration_ms
+        prompt_tokens += sum(batch.prompt_tokens for batch in session.assessment_batches)
+        generated_tokens += sum(batch.generated_tokens for batch in session.assessment_batches)
         results.append(
             {
-                "exercise_id": exercise_id,
-                "level": level,
-                "completed": summary.completed,
-                "all_objectives_completed": not summary.uncompleted_objectives
-                and len(summary.completed_objectives)
-                == len(service.curriculum[exercise_id].stages),
-                "terminated_by_learner": summary.terminated_by_learner,
+                "scenario_id": scenario_id,
+                "level": level.value,
                 "learner_turns": summary.learner_turns,
-                "stage_path": stages,
-                "bounded_stage_transitions": bounded,
-                "final_difficulty": session.state.difficulty,
-                "assistance_count": summary.assistance_count,
-                "inference_failures": failures,
-                "mean_assessment_ms": (
-                    sum(summary.timings_ms.get("assessment", []))
-                    / len(summary.timings_ms.get("assessment", []))
-                ),
-                "mean_dialogue_ms": (
-                    sum(summary.timings_ms.get("dialogue_generation", []))
-                    / len(summary.timings_ms.get("dialogue_generation", []))
-                ),
-                "mean_complete_text_turn_ms": mean(turn_latencies),
+                "conversation_inference_calls": calls,
+                "termination_reason": summary.termination_reason.value,
+                "assessment_complete": summary.assessment_complete,
+                "assessment_duration_ms": summary.assessment_duration_ms,
+                "transcript": transcript,
+                "observations": [item.model_dump(mode="json") for item in summary.observations],
             }
         )
     output = {
-        "model": service.settings.model,
-        "ollama_server_version": None,
-        "inference_settings": {
-            "assessment_temperature": service.settings.assessment_temperature,
-            "dialogue_temperature": service.settings.dialogue_temperature,
-            "think": False,
-            "context_length": service.settings.context_length,
+        "model": service.settings.conversation_model,
+        "baseline_mean_turn_latency_ms": 10319.0,
+        "conversation_latency_ms": {
+            "mean": mean(all_latencies),
+            "median": median(all_latencies),
+            "p95": percentile_95(all_latencies),
         },
-        "usage": {
-            "prompt_tokens": total_prompt_tokens,
-            "generated_tokens": total_generated_tokens,
-        },
-        "complete_text_turn_latency_ms": {
-            "mean": mean(all_turn_latencies),
-            "median": median(all_turn_latencies),
-        },
+        "conversation_turns": len(all_latencies),
+        "conversation_inference_calls": sum(
+            int(item["conversation_inference_calls"]) for item in results
+        ),
+        "post_session_assessment_duration_ms": assessment_ms,
+        "usage": {"prompt_tokens": prompt_tokens, "generated_tokens": generated_tokens},
         "scenarios": results,
+        "manual_review_required": [
+            "Leading-response quality and fact consistency require transcript inspection.",
+            "No question-mark-only scoring is used.",
+        ],
     }
-    print(json.dumps(output, indent=2, default=str))
+    target = Path("evaluation_results/conversations_qwen3_8b_scenario_refinement.json")
+    target.write_text(json.dumps(output, indent=2), encoding="utf-8")
+    print(json.dumps(output, indent=2))
 
 
 if __name__ == "__main__":

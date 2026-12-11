@@ -1,126 +1,63 @@
-"""Tests for deterministic conversation progression and adaptation."""
+"""Tests for deterministic conversation boundaries."""
 
 from lingua.config import Settings
-from lingua.content import load_curriculum
 from lingua.controller import ConversationController
-from lingua.models import Assessment, ConversationState, InstructionalLevel
+from lingua.models import (
+    ConversationOutput,
+    ConversationState,
+    InstructionalLevel,
+    LearnerSession,
+    LearnerTurn,
+)
 
 
-def make_assessment(
-    status: str = "complete",
-    relevance: str = "on_topic",
-    action: str = "advance",
-    assistance_required: bool = False,
-) -> Assessment:
-    return Assessment.model_validate(
-        {
-            "objective_status": status,
-            "communication_clarity": "clear",
-            "response_relevance": relevance,
-            "assistance_required": assistance_required,
-            "skill_observations": [],
-            "suggested_action": action,
-        }
+def make_session(turns: int = 0) -> LearnerSession:
+    session = LearnerSession(
+        learner_id="id",
+        primary_language="French",
+        level=InstructionalLevel.A2,
+        learning_goal="conversation",
+        state=ConversationState(scenario_id="restaurant", level=InstructionalLevel.A2),
+    )
+    session.state.learner_turns = [
+        LearnerTurn(turn_id=index, learner_response="Yes", preceding_tutor_response="Continue?")
+        for index in range(1, turns + 1)
+    ]
+    return session
+
+
+def output(on_topic: bool = True, complete: bool = False) -> ConversationOutput:
+    return ConversationOutput(
+        on_topic=on_topic, conversation_complete=complete, tutor_response="Please continue."
     )
 
 
-def test_advances_and_completes_final_stage() -> None:
-    exercise = load_curriculum()["weekend"]
-    state = ConversationState(exercise_id="weekend", level=InstructionalLevel.A2)
-    controller = ConversationController(Settings())
-
-    for expected_stage in range(1, 5):
-        decision = controller.transition(state, exercise, make_assessment())
-        assert decision.stage_after == expected_stage
-        assert not state.completed
-    controller.transition(state, exercise, make_assessment())
-
-    assert state.completed
-    assert len(state.completed_objectives) == 5
+def test_premature_conclusion_is_not_accepted() -> None:
+    session = make_session(4)
+    controller = ConversationController(Settings(minimum_turns_for_natural_conclusion=5))
+    assert not controller.apply_output(session, output(complete=True))
 
 
-def test_retry_limit_does_not_mark_objective_complete() -> None:
-    exercise = load_curriculum()["restaurant"]
-    state = ConversationState(exercise_id="restaurant", level=InstructionalLevel.A1)
-    controller = ConversationController(Settings())
-    failure = make_assessment("not_demonstrated", action="retry")
-
-    controller.transition(state, exercise, failure)
-    controller.transition(state, exercise, failure)
-    decision = controller.transition(state, exercise, failure)
-
-    assert decision.stage_after == 1
-    assert not state.completed_objectives
-    assert exercise.stages[0].objective in state.uncompleted_objectives
-    assert state.assistance_history
-
-
-def test_difficulty_adapts_in_both_directions() -> None:
-    exercise = load_curriculum()["shopping"]
-    controller = ConversationController(Settings())
-    strong = ConversationState(exercise_id="shopping", level=InstructionalLevel.B1)
-    for _ in range(3):
-        controller.transition(strong, exercise, make_assessment())
-    assert strong.difficulty == "increased"
-
-    struggling = ConversationState(exercise_id="shopping", level=InstructionalLevel.A1)
-    failure = make_assessment("partial", action="provide_hint")
-    controller.transition(struggling, exercise, failure)
-    controller.transition(struggling, exercise, failure)
-    assert struggling.difficulty == "reduced"
-
-
-def test_off_topic_redirect_and_termination() -> None:
-    exercise = load_curriculum()["directions"]
-    state = ConversationState(exercise_id="directions", level=InstructionalLevel.A2)
-    controller = ConversationController(Settings())
-
-    decision = controller.transition(
-        state, exercise, make_assessment("not_demonstrated", "off_topic", "advance")
+def test_natural_maximum_and_off_topic_boundaries() -> None:
+    controller = ConversationController(
+        Settings(maximum_learner_turns=6, maximum_consecutive_off_topic=2)
     )
-    assert decision.action == "redirect"
-    assert state.stage_index == 0
+    natural = make_session(5)
+    controller.apply_output(natural, output(complete=True))
+    assert natural.state.termination_reason == "natural_conclusion"
 
-    controller.terminate(state, exercise)
-    assert state.completed and state.terminated_by_learner
-    assert len(state.uncompleted_objectives) == 5
+    maximum = make_session(6)
+    controller.apply_output(maximum, output())
+    assert maximum.state.termination_reason == "maximum_turns"
 
-
-def test_off_topic_retry_limit_advances_without_false_completion() -> None:
-    exercise = load_curriculum()["directions"]
-    state = ConversationState(exercise_id="directions", level=InstructionalLevel.A1)
-    controller = ConversationController(Settings())
-    off_topic = make_assessment("not_demonstrated", "off_topic", "advance")
-
-    controller.transition(state, exercise, off_topic)
-    controller.transition(state, exercise, off_topic)
-    decision = controller.transition(state, exercise, off_topic)
-
-    assert decision.action == "advance"
-    assert state.stage_index == 1
-    assert exercise.stages[0].objective in state.uncompleted_objectives
-    assert exercise.stages[0].objective not in state.completed_objectives
-    assert state.assistance_history
+    off_topic = make_session(2)
+    controller.apply_output(off_topic, output(on_topic=False))
+    controller.apply_output(off_topic, output(on_topic=False))
+    assert off_topic.state.termination_reason == "off_topic_limit"
 
 
-def test_assistance_applies_only_to_next_response_and_recovery_increases_difficulty() -> None:
-    exercise = load_curriculum()["shopping"]
-    state = ConversationState(exercise_id="shopping", level=InstructionalLevel.A2)
-    controller = ConversationController(Settings(increase_difficulty_after=2))
-
-    decision = controller.transition(
-        state,
-        exercise,
-        make_assessment("partial", action="retry", assistance_required=True),
-    )
-    assert decision.action == "provide_hint"
-    assert state.assistance_for_next_response
-
-    controller.transition(state, exercise, make_assessment())
-    assert not state.assistance_for_next_response
-    assert state.difficulty != "increased"
-
-    controller.transition(state, exercise, make_assessment())
-    decision = controller.transition(state, exercise, make_assessment())
-    assert state.difficulty == "increased"
-    assert decision.action == "challenge"
+def test_explicit_termination_is_immediate() -> None:
+    session = make_session(1)
+    ConversationController(Settings()).terminate(session)
+    assert session.state.completed
+    assert session.state.termination_reason == "learner_request"

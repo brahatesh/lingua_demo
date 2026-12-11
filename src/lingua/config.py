@@ -1,26 +1,33 @@
-"""Runtime configuration loaded from environment variables."""
+"""Runtime settings loaded from environment variables."""
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Configurable inference, controller, and logging settings."""
+    """Independent conversation, assessment, and boundary settings."""
 
     model_config = SettingsConfigDict(env_prefix="LINGUA_", env_file=".env", extra="ignore")
 
-    model: str = "qwen3:8b"
     ollama_host: str = "http://127.0.0.1:11434"
-    context_length: int = Field(default=4096, ge=1024)
-    assessment_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
-    dialogue_temperature: float = Field(default=0.5, ge=0.0, le=2.0)
-    request_timeout_seconds: float = Field(default=120.0, gt=0)
-    structured_retries: int = Field(default=2, ge=0, le=3)
+    conversation_model: str = "qwen3:8b"
+    conversation_temperature: float = Field(default=0.5, ge=0, le=2)
+    conversation_thinking: bool = False
+    conversation_context_length: int = Field(default=4096, ge=1024)
+    conversation_timeout_seconds: float = Field(default=120, gt=0)
+    conversation_retries: int = Field(default=1, ge=0, le=3)
+    assessment_model: str = "qwen3:8b"
+    assessment_temperature: float = Field(default=0.0, ge=0, le=2)
+    assessment_thinking: bool = False
+    assessment_context_length: int = Field(default=4096, ge=1024)
+    assessment_timeout_seconds: float = Field(default=120, gt=0)
+    assessment_retries: int = Field(default=2, ge=0, le=3)
+    assessment_batch_size: int = Field(default=3, ge=1, le=10)
     maximum_history_messages: int = Field(default=12, ge=4)
-    recent_performance_window: int = Field(default=3, ge=2)
-    increase_difficulty_after: int = Field(default=3, ge=2)
-    reduce_difficulty_after: int = Field(default=2, ge=1)
-    maximum_total_turns: int = Field(default=30, ge=5)
+    minimum_turns_for_natural_conclusion: int = Field(default=5, ge=1)
+    target_learner_turns: int = Field(default=10, ge=2)
+    maximum_learner_turns: int = Field(default=15, ge=3)
+    maximum_consecutive_off_topic: int = Field(default=3, ge=1)
     log_level: str = "WARNING"
     log_prompts: bool = False
     log_transcripts: bool = False

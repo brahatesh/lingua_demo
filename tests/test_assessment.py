@@ -1,91 +1,76 @@
-"""Tests for structured assessment validation."""
+"""Tests for batch assessment grounding and validation."""
 
-import pytest
-from pydantic import ValidationError
-
-from lingua.assessment import validate_assessment
+from lingua.assessment import validate_batch
 from lingua.content import load_taxonomy
-from lingua.models import GeneratedAssessment, ObservationOutcome
+from lingua.models import GeneratedBatchAssessment, LearnerTurn
 
 
-def assessment_data(observations: list[dict[str, object]]) -> dict[str, object]:
-    return {
-        "objective_status": "complete",
-        "communication_clarity": "understandable",
-        "response_relevance": "on_topic",
-        "assistance_required": False,
-        "skill_observations": observations,
-        "suggested_action": "advance",
+def make_turn(turn_id: int, response: str) -> LearnerTurn:
+    return LearnerTurn(
+        turn_id=turn_id, learner_response=response, preceding_tutor_response="Tell me more."
+    )
+
+
+def test_dynamic_batch_grounding_and_deduplication() -> None:
+    item = {
+        "turn_id": 2,
+        "skill_id": "past_tense",
+        "outcome": "incorrect",
+        "evidence": "goed",
+        "correction": "went",
     }
-
-
-def test_grounding_resolves_offsets_and_assistance() -> None:
-    learner_text = "I went to the store."
-    assessment = GeneratedAssessment.model_validate(
-        assessment_data(
-            [{"skill_id": "irregular_past_tense", "outcome": "correct", "evidence": "went"}]
-        )
+    generated = GeneratedBatchAssessment.model_validate(
+        {"observations": [item, item], "naturalness_suggestions": []}
+    )
+    observations, rejected = validate_batch(
+        generated, [make_turn(1, "Hello"), make_turn(2, "I goed home")], load_taxonomy()
     )
 
-    result = validate_assessment(assessment, learner_text, load_taxonomy(), True).assessment
-
-    observation = result.skill_observations[0]
-    assert (observation.start, observation.end) == (2, 6)
-    assert observation.outcome == ObservationOutcome.CORRECT_WITH_ASSISTANCE
+    assert len(observations) == 1
+    assert (observations[0].turn_id, observations[0].start, observations[0].end) == (2, 2, 6)
+    assert "duplicate" in rejected[0]
 
 
-@pytest.mark.parametrize("evidence", ["visited", "go"])
-def test_rejects_ungrounded_or_ambiguous_evidence(evidence: str) -> None:
-    learner_text = "I go when my friends go."
-    assessment = GeneratedAssessment.model_validate(
-        assessment_data(
-            [{"skill_id": "simple_present", "outcome": "correct", "evidence": evidence}]
-        )
-    )
-
-    result = validate_assessment(assessment, learner_text, load_taxonomy(), False)
-
-    assert len(result.rejected_observations) == 1
-
-
-def test_rejects_unknown_skill_and_duplicates() -> None:
-    unknown = GeneratedAssessment.model_validate(
-        assessment_data([{"skill_id": "invented", "outcome": "correct", "evidence": "I"}])
-    )
-    result = validate_assessment(unknown, "I agree", load_taxonomy(), False)
-    assert "unsupported" in result.rejected_observations[0]
-
-    item = {"skill_id": "simple_present", "outcome": "correct", "evidence": "work"}
-    duplicate = GeneratedAssessment.model_validate(assessment_data([item, item]))
-    result = validate_assessment(duplicate, "I work", load_taxonomy(), False)
-    assert "duplicate" in result.rejected_observations[0]
-
-
-def test_incorrect_observation_requires_correction() -> None:
-    with pytest.raises(ValidationError):
-        GeneratedAssessment.model_validate(
-            assessment_data(
-                [{"skill_id": "simple_past", "outcome": "incorrect", "evidence": "visit"}]
-            )
-        )
-
-
-def test_whole_word_grounding_resolves_substring_ambiguity() -> None:
-    assessment = GeneratedAssessment.model_validate(
-        assessment_data(
-            [
-                {
-                    "skill_id": "indefinite_articles",
-                    "outcome": "incorrect",
-                    "evidence": "an",
-                    "correction": "a",
-                }
+def test_rejects_wrong_turn_and_ambiguous_evidence() -> None:
+    generated = GeneratedBatchAssessment.model_validate(
+        {
+            "observations": [
+                {"turn_id": 9, "skill_id": "vocabulary", "outcome": "correct", "evidence": "go"},
+                {"turn_id": 1, "skill_id": "present_tense", "outcome": "correct", "evidence": "go"},
             ]
-        )
+        }
+    )
+    observations, rejected = validate_batch(
+        generated, [make_turn(1, "I go when friends go")], load_taxonomy()
     )
 
-    result = validate_assessment(assessment, "I want an soup.", load_taxonomy(), False)
+    assert not observations
+    assert any("invalid turn_id" in item for item in rejected)
+    assert any("ambiguous" in item for item in rejected)
 
-    observation = result.assessment.skill_observations[0]
-    assert (observation.start, observation.end) == (7, 9)
-    assert not result.rejected_observations
+
+def test_assisted_and_uncertain_outcomes_remain_distinct() -> None:
+    generated = GeneratedBatchAssessment.model_validate(
+        {
+            "observations": [
+                {
+                    "turn_id": 1,
+                    "skill_id": "functional_communication",
+                    "outcome": "correct_with_assistance",
+                    "evidence": "Could I have water?",
+                },
+                {
+                    "turn_id": 2,
+                    "skill_id": "articles",
+                    "outcome": "uncertain",
+                    "evidence": "coffee",
+                },
+            ]
+        }
+    )
+    observations, _ = validate_batch(
+        generated,
+        [make_turn(1, "Could I have water?"), make_turn(2, "I like coffee")],
+        load_taxonomy(),
+    )
+    assert [item.outcome.value for item in observations] == ["correct_with_assistance", "uncertain"]

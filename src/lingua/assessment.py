@@ -1,108 +1,67 @@
-"""Deterministic validation for model-produced learner assessments."""
+"""Ground, reject, and deduplicate post-session observations."""
 
 import re
-from collections.abc import Iterable
-from dataclasses import dataclass
 
-from lingua.models import (
-    Assessment,
-    GeneratedAssessment,
-    ObservationOutcome,
-    SkillDefinition,
-    SkillObservation,
-)
-
-
-class AssessmentValidationError(ValueError):
-    """Raised when an assessment violates grounding or taxonomy rules."""
-
-
-@dataclass(frozen=True)
-class ValidationResult:
-    """Validated assessment plus observations rejected during grounding."""
-
-    assessment: Assessment
-    rejected_observations: tuple[str, ...]
+from lingua.models import GeneratedBatchAssessment, LearnerTurn, SkillDefinition, SkillObservation
 
 
 def _grounded_span(text: str, evidence: str) -> tuple[int, int]:
-    """Resolve a unique case-insensitive span, preferring whole-word matches."""
     matches = list(re.finditer(re.escape(evidence), text, flags=re.IGNORECASE))
-    if not matches:
-        raise AssessmentValidationError(f"evidence is not grounded: {evidence!r}")
-    whole_word_matches = [
+    whole = [
         match
         for match in matches
         if (match.start() == 0 or not text[match.start() - 1].isalnum())
         and (match.end() == len(text) or not text[match.end()].isalnum())
     ]
-    candidates = whole_word_matches or matches
+    candidates = whole or matches
     if len(candidates) != 1:
-        raise AssessmentValidationError(f"evidence span is ambiguous: {evidence!r}")
-    match = candidates[0]
-    return match.start(), match.end()
+        reason = "not grounded" if not candidates else "ambiguous"
+        raise ValueError(f"evidence is {reason}: {evidence!r}")
+    return candidates[0].start(), candidates[0].end()
 
 
-def validate_assessment(
-    assessment: GeneratedAssessment,
-    learner_text: str,
+def validate_batch(
+    generated: GeneratedBatchAssessment,
+    turns: list[LearnerTurn],
     taxonomy: dict[str, SkillDefinition],
-    assistance_was_provided: bool,
-) -> ValidationResult:
-    """Validate and ground model observations.
-
-    Args:
-        assessment: Parsed model output.
-        learner_text: Exact untrusted learner response.
-        taxonomy: Supported skill definitions.
-        assistance_was_provided: Whether current answer followed tutor assistance.
-
-    Returns:
-        Assessment with deterministic offsets plus rejected observation details.
-
-    Raises:
-        AssessmentValidationError: If top-level assessment data is invalid.
-
-    """
-    validated: list[SkillObservation] = []
+) -> tuple[list[SkillObservation], list[str]]:
+    """Validate each observation against its own learner turn."""
+    by_id = {turn.turn_id: turn for turn in turns}
+    valid: list[SkillObservation] = []
     rejected: list[str] = []
-    seen: set[tuple[str, int, int]] = set()
-    for observation in assessment.skill_observations:
+    seen: set[tuple[int, str, int, int]] = set()
+    for observation in generated.observations:
+        turn = by_id.get(observation.turn_id)
+        if turn is None:
+            rejected.append(f"invalid turn_id: {observation.turn_id}")
+            continue
         if observation.skill_id not in taxonomy:
-            rejected.append(f"unsupported skill identifier: {observation.skill_id}")
+            rejected.append(f"unsupported skill_id: {observation.skill_id}")
             continue
         try:
-            start, end = _grounded_span(learner_text, observation.evidence)
-        except AssessmentValidationError as error:
-            rejected.append(str(error))
+            start, end = _grounded_span(turn.learner_response, observation.evidence)
+        except ValueError as error:
+            rejected.append(f"turn {turn.turn_id}: {error}")
             continue
-        key = (observation.skill_id, start, end)
+        key = (turn.turn_id, observation.skill_id, start, end)
         if key in seen:
             rejected.append(f"duplicate observation: {key}")
             continue
         seen.add(key)
-        outcome = observation.outcome
-        if assistance_was_provided and outcome == ObservationOutcome.CORRECT:
-            outcome = ObservationOutcome.CORRECT_WITH_ASSISTANCE
-        validated.append(
+        valid.append(
             SkillObservation(
-                **observation.model_dump(exclude={"evidence", "outcome"}),
-                evidence=learner_text[start:end],
+                **observation.model_dump(exclude={"evidence"}),
+                evidence=turn.learner_response[start:end],
                 start=start,
                 end=end,
-                outcome=outcome,
             )
         )
-    application_assessment = Assessment(
-        **assessment.model_dump(exclude={"skill_observations"}),
-        skill_observations=validated,
-    )
-    return ValidationResult(application_assessment, tuple(rejected))
+    return valid, rejected
 
 
-def observation_counts(observations: Iterable[SkillObservation]) -> dict[ObservationOutcome, int]:
-    """Count each supported observation outcome, including zero counts."""
-    counts = dict.fromkeys(ObservationOutcome, 0)
+def observation_counts(observations: list[SkillObservation]) -> dict[str, int]:
+    """Count all supported outcomes, including zero counts."""
+    counts = dict.fromkeys(("correct", "incorrect", "correct_with_assistance", "uncertain"), 0)
     for observation in observations:
-        counts[observation.outcome] += 1
+        counts[observation.outcome.value] += 1
     return counts

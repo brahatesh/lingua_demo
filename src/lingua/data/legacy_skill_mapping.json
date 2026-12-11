@@ -1,0 +1,13 @@
+{
+  "simple_present":"present_tense", "simple_past":"past_tense",
+  "irregular_past_tense":"past_tense", "present_continuous":"continuous_tense",
+  "future_expressions":"future_expressions", "third_person_singular":"subject_verb_agreement",
+  "singular_plural_subjects":"subject_verb_agreement", "forms_of_be":"subject_verb_agreement",
+  "indefinite_articles":"articles", "definite_articles":"articles",
+  "article_omission":"articles", "prepositions_time":"prepositions",
+  "prepositions_place":"prepositions", "prepositions_movement":"prepositions",
+  "question_formation":"question_formation", "word_order":"sentence_structure",
+  "negation":"negation", "word_choice":"vocabulary", "topic_vocabulary":"vocabulary",
+  "polite_requests":"functional_communication",
+  "asking_clarification":"functional_communication"
+}
