@@ -35,7 +35,10 @@ class ConversationController:
         stage = exercise.stages[before]
         state.total_turns += 1
         successful = assessment.objective_status == ObjectiveStatus.COMPLETE
-        state.recent_successes.append(successful)
+        response_was_assisted = state.assistance_for_next_response
+        state.assistance_for_next_response = False
+        independent_success = successful and not response_was_assisted
+        state.recent_successes.append(independent_success)
         window = self.settings.recent_performance_window
         state.recent_successes = state.recent_successes[-window:]
 
@@ -53,7 +56,7 @@ class ConversationController:
                 self._record_uncompleted(state, stage.objective)
                 state.attempts = 0
                 instruction = stage.assistance[0] if stage.assistance else None
-                state.assistance_history.append(instruction or "objective not demonstrated")
+                self._record_assistance(state, instruction or "objective not demonstrated")
                 if before == len(exercise.stages) - 1:
                     state.completed = True
                     return self._decision(
@@ -85,9 +88,11 @@ class ConversationController:
                 reason = "final objective completed"
             else:
                 state.stage_index += 1
+                self._adapt_difficulty(state)
                 action = self._success_action(state)
                 reason = "communication objective completed"
-            self._adapt_difficulty(state)
+            if last_stage:
+                self._adapt_difficulty(state)
             return self._decision(state, before, action, reason)
 
         state.attempts += 1
@@ -102,7 +107,7 @@ class ConversationController:
                 )
             state.stage_index += 1
             instruction = stage.assistance[0] if stage.assistance else None
-            state.assistance_history.append(instruction or "objective not demonstrated")
+            self._record_assistance(state, instruction or "objective not demonstrated")
             return self._decision(
                 state,
                 before,
@@ -112,9 +117,11 @@ class ConversationController:
             )
 
         action = self._bounded_failure_action(assessment.suggested_action)
+        if assessment.assistance_required and stage.assistance:
+            action = ConversationAction.PROVIDE_HINT
         instruction = stage.assistance[0] if action in HELP_ACTIONS and stage.assistance else None
         if instruction:
-            state.assistance_history.append(instruction)
+            self._record_assistance(state, instruction)
         return self._decision(state, before, action, "objective needs more evidence", instruction)
 
     def terminate(self, state: ConversationState, exercise: ExerciseDefinition) -> None:
@@ -126,10 +133,8 @@ class ConversationController:
 
     def _adapt_difficulty(self, state: ConversationState) -> None:
         recent = state.recent_successes
-        if (
-            len(recent) >= self.settings.increase_difficulty_after
-            and all(recent[-self.settings.increase_difficulty_after :])
-            and not state.assistance_history
+        if len(recent) >= self.settings.increase_difficulty_after and all(
+            recent[-self.settings.increase_difficulty_after :]
         ):
             state.difficulty = Difficulty.INCREASED
         elif len(recent) >= self.settings.reduce_difficulty_after and not any(
@@ -163,6 +168,12 @@ class ConversationController:
     def _record_uncompleted(state: ConversationState, objective: str) -> None:
         if objective not in state.uncompleted_objectives:
             state.uncompleted_objectives.append(objective)
+
+    @staticmethod
+    def _record_assistance(state: ConversationState, instruction: str) -> None:
+        """Record cumulative help and mark only the next learner response assisted."""
+        state.assistance_history.append(instruction)
+        state.assistance_for_next_response = True
 
     @staticmethod
     def _decision(

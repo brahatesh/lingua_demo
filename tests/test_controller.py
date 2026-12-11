@@ -7,14 +7,17 @@ from lingua.models import Assessment, ConversationState, InstructionalLevel
 
 
 def make_assessment(
-    status: str = "complete", relevance: str = "on_topic", action: str = "advance"
+    status: str = "complete",
+    relevance: str = "on_topic",
+    action: str = "advance",
+    assistance_required: bool = False,
 ) -> Assessment:
     return Assessment.model_validate(
         {
             "objective_status": status,
             "communication_clarity": "clear",
             "response_relevance": relevance,
-            "assistance_required": False,
+            "assistance_required": assistance_required,
             "skill_observations": [],
             "suggested_action": action,
         }
@@ -98,3 +101,26 @@ def test_off_topic_retry_limit_advances_without_false_completion() -> None:
     assert exercise.stages[0].objective in state.uncompleted_objectives
     assert exercise.stages[0].objective not in state.completed_objectives
     assert state.assistance_history
+
+
+def test_assistance_applies_only_to_next_response_and_recovery_increases_difficulty() -> None:
+    exercise = load_curriculum()["shopping"]
+    state = ConversationState(exercise_id="shopping", level=InstructionalLevel.A2)
+    controller = ConversationController(Settings(increase_difficulty_after=2))
+
+    decision = controller.transition(
+        state,
+        exercise,
+        make_assessment("partial", action="retry", assistance_required=True),
+    )
+    assert decision.action == "provide_hint"
+    assert state.assistance_for_next_response
+
+    controller.transition(state, exercise, make_assessment())
+    assert not state.assistance_for_next_response
+    assert state.difficulty != "increased"
+
+    controller.transition(state, exercise, make_assessment())
+    decision = controller.transition(state, exercise, make_assessment())
+    assert state.difficulty == "increased"
+    assert decision.action == "challenge"

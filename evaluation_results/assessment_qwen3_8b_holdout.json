@@ -1,0 +1,31 @@
+{
+  "model": "qwen3:8b",
+  "ollama_server_version": "0.40.21",
+  "split": "fresh refinement holdout",
+  "sample_count": 10,
+  "inference_settings": {"assessment_temperature": 0.0, "think": false, "context_length": 4096, "structured_retries": 2},
+  "first_attempt_structured_validity": {"numerator": 9, "denominator": 10, "rate": 0.9},
+  "eventual_structured_validity": {"numerator": 10, "denominator": 10, "rate": 1.0},
+  "invalid_skill_identifier_rate": {"numerator": 0, "denominator": 33, "rate": 0.0},
+  "rejected_observation_count": 0,
+  "end_to_end_error_detection": {"true_positive": 3, "false_positive": 2, "false_negative": 4, "precision": 0.6, "recall": 0.4285714286, "f1": 0.5},
+  "successful_skill_observations": {"true_positive": 7, "false_positive": 6, "false_negative": 2, "precision": 0.5384615385, "recall": 0.7777777778},
+  "correct_response_false_alert_rate": {"numerator": 0, "denominator": 5, "rate": 0.0},
+  "correction_validity": {"numerator": 2, "denominator": 3, "rate": 0.6666666667},
+  "objective_accuracy": {"numerator": 9, "denominator": 10, "rate": 0.9},
+  "usage": {"prompt_tokens": 17004, "generated_tokens": 1832},
+  "assessment_latency_ms": {"mean": 9954.4782, "median": 8420.131},
+  "per_case": [
+    {"case_id":"holdout-01","expected":["indefinite_articles"],"predicted":[],"objective_correct":true},
+    {"case_id":"holdout-02","expected":["irregular_past_tense","simple_past"],"predicted":["simple_past","simple_past"],"objective_correct":true},
+    {"case_id":"holdout-03","expected":[],"predicted":[],"objective_correct":true},
+    {"case_id":"holdout-04","expected":[],"predicted":[],"objective_correct":true},
+    {"case_id":"holdout-05","expected":["forms_of_be","third_person_singular"],"predicted":["forms_of_be","third_person_singular"],"objective_correct":true},
+    {"case_id":"holdout-06","expected":[],"predicted":[],"objective_correct":true},
+    {"case_id":"holdout-07","expected":[],"predicted":[],"objective_correct":true},
+    {"case_id":"holdout-08","expected":["article_omission"],"predicted":["indefinite_articles"],"objective_correct":true},
+    {"case_id":"holdout-09","expected":["negation"],"predicted":[],"objective_correct":true},
+    {"case_id":"holdout-10","expected":[],"predicted":[],"objective_correct":false}
+  ],
+  "interpretation": "Fresh authored set; finalized evaluator rerun followed correction of success-opportunity scoring, without prompt changes. Not independently expert validated."
+}

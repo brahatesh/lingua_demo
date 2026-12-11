@@ -31,7 +31,8 @@ Settings use `LINGUA_` environment variables. Defaults include:
 LINGUA_MODEL=qwen3:8b
 LINGUA_OLLAMA_HOST=http://127.0.0.1:11434
 LINGUA_CONTEXT_LENGTH=4096
-LINGUA_TEMPERATURE=0.2
+LINGUA_ASSESSMENT_TEMPERATURE=0.0
+LINGUA_DIALOGUE_TEMPERATURE=0.5
 LINGUA_REQUEST_TIMEOUT_SECONDS=120
 LINGUA_STRUCTURED_RETRIES=2
 LINGUA_LOG_LEVEL=WARNING
@@ -64,11 +65,13 @@ Run authored local-model evaluation with:
 
 ```bash
 lingua-evaluate
+python scripts/evaluate_conversations.py
 ```
 
 ## Known limitations
 
 - Instructional levels guide content but are not certified CEFR assessments.
 - Model assessment quality depends on local `qwen3:8b` behavior.
+- Fresh holdout error detection remains limited: 60.0% precision and 42.9% recall.
 - Phase 1 stores sessions only in memory.
 - Lesson recommendations, voice, and GUI belong to later phases.

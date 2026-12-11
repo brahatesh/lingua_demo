@@ -12,7 +12,8 @@ class Settings(BaseSettings):
     model: str = "qwen3:8b"
     ollama_host: str = "http://127.0.0.1:11434"
     context_length: int = Field(default=4096, ge=1024)
-    temperature: float = Field(default=0.2, ge=0.0, le=2.0)
+    assessment_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
+    dialogue_temperature: float = Field(default=0.5, ge=0.0, le=2.0)
     request_timeout_seconds: float = Field(default=120.0, gt=0)
     structured_retries: int = Field(default=2, ge=0, le=3)
     maximum_history_messages: int = Field(default=12, ge=4)

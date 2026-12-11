@@ -1,0 +1,20 @@
+{
+  "model": "qwen3:8b",
+  "ollama_server_version": "0.40.21",
+  "inference_settings": {"assessment_temperature": 0.0, "dialogue_temperature": 0.5, "think": false, "context_length": 4096},
+  "usage": {"prompt_tokens": 50753, "generated_tokens": 3287},
+  "complete_text_turn_latency_ms": {"mean": 10318.9704, "median": 9887.7539},
+  "scenario_count": 5,
+  "conversation_completion_count": 5,
+  "all_objectives_completed_count": 5,
+  "bounded_stage_transition_count": 5,
+  "inference_failure_count": 0,
+  "scenarios": [
+    {"exercise_id":"introductions","level":"A1","learner_turns":5,"stage_path":[0,1,2,3,4,4],"all_objectives_completed":true,"assistance_count":0,"mean_assessment_ms":7410.4308,"mean_dialogue_ms":1238.7268,"mean_complete_text_turn_ms":8652.0018},
+    {"exercise_id":"restaurant","level":"A2","learner_turns":5,"stage_path":[0,1,2,3,4,4],"all_objectives_completed":true,"assistance_count":0,"mean_assessment_ms":8111.6128,"mean_dialogue_ms":1197.1636,"mean_complete_text_turn_ms":9311.2634},
+    {"exercise_id":"weekend","level":"B1","learner_turns":5,"stage_path":[0,1,2,3,4,4],"all_objectives_completed":true,"assistance_count":0,"mean_assessment_ms":10814.3884,"mean_dialogue_ms":2287.8214,"mean_complete_text_turn_ms":13104.8472},
+    {"exercise_id":"directions","level":"A1","learner_turns":5,"stage_path":[0,1,2,3,4,4],"all_objectives_completed":true,"assistance_count":0,"mean_assessment_ms":8012.1522,"mean_dialogue_ms":1737.466,"mean_complete_text_turn_ms":9752.4401},
+    {"exercise_id":"shopping","level":"A2","learner_turns":5,"stage_path":[0,1,2,3,4,4],"all_objectives_completed":true,"assistance_count":0,"mean_assessment_ms":9311.9314,"mean_dialogue_ms":1459.4614,"mean_complete_text_turn_ms":10774.2997}
+  ],
+  "interpretation": "Deterministic controller adherence plus model-driven assessment; objective success is not independent linguistic review."
+}
