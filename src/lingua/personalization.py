@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from lingua.config import Settings
 from lingua.database import LearnerDatabase
 from lingua.models import (
+    ActivityType,
     LearnerProfile,
     LearningGoal,
     LessonDefinition,
@@ -150,8 +151,16 @@ class PersonalizationEngine:
             )
             lesson_profiles = [profiles[skill_id] for skill_id in lesson.target_skills]
             category = _recommendation_class(lesson_profiles)
+            category_focus = [
+                skill_id
+                for skill_id in lesson.target_skills
+                if (
+                    category != RecommendationClass.REMEDIATION
+                    or profiles[skill_id].classification == MasteryClassification.NEEDS_IMPROVEMENT
+                )
+            ]
             focus = max(
-                lesson.target_skills,
+                category_focus,
                 key=lambda skill_id: (
                     profiles[skill_id].priority_score * lesson.target_skills[skill_id],
                     skill_id,
@@ -175,7 +184,9 @@ class PersonalizationEngine:
             }[category]
             ranked.append((class_rank, -score, lesson.lesson_id, recommendation))
         ranked.sort(key=lambda item: item[:3])
-        return _diversify([item[3] for item in ranked], count or self.settings.recommendation_count)
+        return _diversify_by_class(
+            [item[3] for item in ranked], count or self.settings.recommendation_count
+        )
 
     def conversation_focus(
         self, learner: LearnerProfile, scenario: ScenarioDefinition, *, now: datetime | None = None
@@ -193,15 +204,28 @@ class PersonalizationEngine:
         return [item.skill_id for item in pool[: self.settings.personalized_focus_count]]
 
     def _eligible(self, lesson: LessonDefinition, learner: LearnerProfile) -> bool:
-        if learner.level in lesson.levels:
-            return True
         level_order = {"A1": 0, "A2": 1, "B1": 2}
-        return lesson.remedial_for_higher_levels and any(
-            level_order[level.value] < level_order[learner.level.value] for level in lesson.levels
+        level_eligible = learner.level in lesson.levels or (
+            lesson.remedial_for_higher_levels
+            and any(
+                level_order[level.value] < level_order[learner.level.value]
+                for level in lesson.levels
+            )
         )
+        if not level_eligible:
+            return False
+        language_independent = any(
+            activity != ActivityType.TRANSLATION for activity in lesson.activity_types
+        )
+        translation_available = (
+            ActivityType.TRANSLATION in lesson.activity_types
+            and learner.primary_language.casefold()
+            in {language.casefold() for language in lesson.translation_languages}
+        )
+        return language_independent or translation_available
 
-    @staticmethod
     def _explanation(
+        self,
         learner: LearnerProfile,
         profile: SkillProfile,
         lesson: LessonDefinition,
@@ -209,8 +233,10 @@ class PersonalizationEngine:
     ) -> str:
         if category == RecommendationClass.EXPLORATION:
             reason = (
-                f"Exploratory practice: fewer than five independent {profile.name} observations "
-                "are available."
+                "Exploratory practice: "
+                f"fewer than {self.settings.mastery_minimum_evidence} independent "
+                f"{profile.name} observations are available; practice need "
+                f"{profile.practice_need:.0%}."
             )
         else:
             reason = (
@@ -218,7 +244,12 @@ class PersonalizationEngine:
                 f"{profile.incorrect_events} incorrect independent events; "
                 f"classification {profile.classification.value}."
             )
-        goal = f" Supports {learner.primary_goal.value}." if learner.primary_goal else ""
+        goal = (
+            f" Supports {learner.primary_goal.value}."
+            if learner.primary_goal
+            and self.goal_relevance[profile.skill_id][learner.primary_goal] > 0
+            else ""
+        )
         return f"{reason}{goal} Appropriate for {learner.level.value}: {lesson.title}."
 
     def _validate_weights(self) -> None:
@@ -249,15 +280,18 @@ def _recommendation_class(profiles: list[SkillProfile]) -> RecommendationClass:
     return RecommendationClass.EXPLORATION
 
 
-def _diversify(ranked: list[LessonRecommendation], count: int) -> list[LessonRecommendation]:
+def _diversify_by_class(
+    ranked: list[LessonRecommendation], count: int
+) -> list[LessonRecommendation]:
     selected: list[LessonRecommendation] = []
-    covered: set[str] = set()
-    remaining = ranked.copy()
-    while remaining and len(selected) < count:
-        diverse = next(
-            (item for item in remaining if set(item.target_skills) - covered), remaining[0]
-        )
-        selected.append(diverse)
-        covered.update(diverse.target_skills)
-        remaining.remove(diverse)
+    for category in RecommendationClass:
+        covered: set[str] = set()
+        remaining = [item for item in ranked if item.recommendation_class == category]
+        while remaining and len(selected) < count:
+            diverse = next(
+                (item for item in remaining if set(item.target_skills) - covered), remaining[0]
+            )
+            selected.append(diverse)
+            covered.update(diverse.target_skills)
+            remaining.remove(diverse)
     return selected

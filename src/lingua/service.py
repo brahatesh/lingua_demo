@@ -14,9 +14,10 @@ from lingua.content import (
 from lingua.controller import ConversationController
 from lingua.database import LearnerDatabase
 from lingua.evidence import aggregate_evidence
-from lingua.llm import LocalLLMClient
+from lingua.llm import InferenceError, LocalLLMClient
 from lingua.models import (
     ConversationState,
+    InputModality,
     InstructionalLevel,
     LearnerProfile,
     LearnerSession,
@@ -26,7 +27,7 @@ from lingua.models import (
     SessionResult,
     TerminationReason,
 )
-from lingua.observability import log_event
+from lingua.observability import log_event, measured
 from lingua.personalization import PersonalizationEngine
 
 
@@ -102,7 +103,13 @@ class TutorService:
         session.messages.append(Message(role="tutor", content=text))
         return text
 
-    def process_turn(self, session: LearnerSession, learner_text: str) -> str:
+    def process_turn(
+        self,
+        session: LearnerSession,
+        learner_text: str,
+        *,
+        input_modality: InputModality = InputModality.TEXT,
+    ) -> str:
         """Process one learner turn using exactly one successful conversation call."""
         if session.state.completed:
             raise ValueError("conversation is already complete")
@@ -111,6 +118,7 @@ class TutorService:
             turn_id=len(session.state.learner_turns) + 1,
             learner_response=learner_text,
             preceding_tutor_response=preceding,
+            input_modality=input_modality,
         )
         session.state.learner_turns.append(turn)
         session.messages.append(Message(role="learner", content=learner_text))
@@ -119,7 +127,13 @@ class TutorService:
             reply = "Of course. Thank you for practicing with me today. Goodbye!"
             session.messages.append(Message(role="tutor", content=reply))
             return reply
-        output = self.llm.converse(session, self._scenario(session))
+        try:
+            output = self.llm.converse(session, self._scenario(session))
+        except InferenceError:
+            # No model output exists, so restore the pre-turn state for a safe retry.
+            session.messages.pop()
+            session.state.learner_turns.pop()
+            raise
         premature = (
             output.conversation_complete
             and len(session.state.learner_turns)
@@ -131,7 +145,12 @@ class TutorService:
         elif final:
             reply = output.tutor_response
         elif premature:
-            reply = "Let's keep talking a little longer. What would you like to explore next?"
+            scenario = self._scenario(session)
+            milestone_index = len(session.state.learner_turns) % len(scenario.milestones)
+            reply = (
+                f"Let's keep practicing {scenario.title.lower()}. "
+                f"{scenario.milestones[milestone_index]}"
+            )
         else:
             reply = output.tutor_response
         session.messages.append(Message(role="tutor", content=reply))
@@ -208,28 +227,41 @@ class TutorService:
             raise RuntimeError("profile persistence is not configured")
         result = self.result(session)
         observed_at = session.ended_at or datetime.now(UTC)
-        decisions, events = aggregate_evidence(
-            session.observations,
-            session.state.learner_turns,
-            session.session_id,
-            observed_at,
-        )
-        inserted = self.database.finalize_session(
-            session,
-            decisions,
-            events,
-            assessment_complete=result.assessment_complete,
-            assessed_turns=len(result.assessed_turn_ids),
-            conversation_duration_ms=result.conversation_duration_ms,
-            assessment_duration_ms=result.assessment_duration_ms,
-            now=observed_at,
-        )
+        with measured("evidence_aggregation", session.timings_ms):
+            decisions, events = aggregate_evidence(
+                session.observations,
+                session.state.learner_turns,
+                session.session_id,
+                observed_at,
+            )
+        with measured("database_persistence", session.timings_ms):
+            inserted = self.database.finalize_session(
+                session,
+                decisions,
+                events,
+                assessment_complete=result.assessment_complete,
+                assessed_turns=len(result.assessed_turn_ids),
+                conversation_duration_ms=result.conversation_duration_ms,
+                assessment_duration_ms=result.assessment_duration_ms,
+                now=observed_at,
+            )
         if inserted:
             learner = self.database.get_learner(session.learner_id)
-            recommendations = self.personalization.recommendations(learner, now=observed_at)
-            self.database.save_recommendations(
-                learner.learner_id, recommendations, generated_at=observed_at
-            )
+            with measured("recommendation_calculation", session.timings_ms):
+                recommendations = self.personalization.recommendations(learner, now=observed_at)
+            try:
+                self.database.save_recommendations(
+                    learner.learner_id, recommendations, generated_at=observed_at
+                )
+            except RuntimeError as error:
+                # Session and mastery writes already committed. A later view recalculates current
+                # recommendations, so snapshot failure must not misreport lost learner evidence.
+                log_event(
+                    "recommendation_snapshot_failed",
+                    learner_id=learner.learner_id,
+                    session_id=session.session_id,
+                    error=str(error),
+                )
         return result
 
     def _scenario(self, session: LearnerSession) -> ScenarioDefinition:

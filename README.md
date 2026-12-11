@@ -1,15 +1,16 @@
 # Lingua
 
-Lingua is a local text-based English conversation tutor built for an AI/ML for Leaders assignment.
-It provides five natural everyday scenarios at A1, A2, and B1. One local LLM call conducts each
-learner turn. Detailed grounded linguistic assessment runs after conversation termination. Phase 2
-adds persistent learner profiles, conservative skill estimates, practice priorities, and
-deterministic recommendations from a catalog of fictional structured lessons.
+Lingua is a local voice and text English-learning prototype for an AI/ML for Leaders assignment.
+Five everyday scenarios support A1, A2, and B1 instructional levels. One local Qwen call conducts
+each normal learner turn. Detailed grounded assessment runs only after conversation termination.
+Persistent profiles, conservative skill estimates, progress, and deterministic structured lesson
+recommendations appear in a Gradio learner application and remain available in the terminal app.
 
 ## Requirements
 
-- Native macOS with Python 3.12 or newer
+- Apple Silicon macOS with Python 3.12 or newer (verified with Python 3.15.2)
 - Existing project virtual environment
+- Homebrew `ffmpeg` and `espeak-ng`
 - Ollama running locally
 - Ollama model `qwen3:8b`
 
@@ -18,8 +19,10 @@ All inference remains local. No cloud AI service is used.
 ## Installation
 
 ```bash
+brew install ffmpeg espeak-ng
 source .venv/bin/activate
-python -m pip install -e '.[dev]'
+python -m pip install -e '.[dev,voice]'
+python -m spacy download en_core_web_sm
 ollama pull qwen3:8b
 ```
 
@@ -43,25 +46,47 @@ LINGUA_DATABASE_PATH=lingua.db
 LINGUA_MASTERY_WINDOW_SIZE=30
 LINGUA_MASTERY_MINIMUM_EVIDENCE=5
 LINGUA_RECOMMENDATION_COUNT=3
+LINGUA_SPEECH_RECOGNITION_MODEL=mlx-community/whisper-small.en-mlx
+LINGUA_SPEECH_SYNTHESIS_MODEL=mlx-community/Kokoro-82M-bf16
+LINGUA_SPEECH_VOICE=af_heart
+LINGUA_AUDIO_MAXIMUM_SECONDS=30
+LINGUA_UI_HOST=127.0.0.1
+LINGUA_UI_PORT=7860
 ```
 
 Prompt and transcript logging remain disabled by default.
 
 ## Run
 
-Start Ollama, then run:
+Start Ollama, then launch local learner UI:
 
 ```bash
 ollama serve
-lingua
+lingua-ui
 ```
 
-Create or select a learner profile from the terminal menu. The menu supports conversations, skill
-profiles, recommendations, recent history, preference editing, and learner switching. Use `/help`
-or `/quit` during a conversation. `/quit` still triggers post-session assessment and persistence.
+The UI binds to loopback and disables public sharing. Use Profile to create or select a learner.
+Learn supports turn-based microphone recording plus text fallback. Progress and Recommended Lessons
+show only stored or deterministically calculated data. Browser autoplay may require one manual play.
+Processed voice transcripts are preserved and cannot be edited retroactively. If recognition is
+wrong, use text input for the intended next response; do not use text input to improve spoken grammar.
+
+The first voice use downloads model weights into the normal Hugging Face cache. No weights enter the
+repository. Normal inference then remains local. Raw recordings use temporary files and are deleted.
+
+Run the existing terminal application with `lingua`. Use `/help` or `/quit` during a conversation.
 
 Learner databases remain local and are ignored by Git. Delete the configured database file to reset
 all local learner profiles and history.
+
+Create four opt-in synthetic demonstration profiles in a separate database:
+
+```bash
+python scripts/seed_demo_profiles.py --database lingua_demo.db
+LINGUA_DATABASE_PATH=lingua_demo.db lingua-ui
+```
+
+The script refuses to overwrite an existing database. Every seeded profile is labeled synthetic.
 
 ## Test and evaluate
 
@@ -72,6 +97,7 @@ python -m pytest
 lingua-evaluate
 python scripts/evaluate_conversations.py
 python scripts/evaluate_phase2.py
+python scripts/evaluate_phase3.py
 ```
 
 ## Known limitations
@@ -87,4 +113,9 @@ python scripts/evaluate_phase2.py
   only, so prerequisite completion is not inferred.
 - Deterministic evidence filtering limits known inflation paths but cannot guarantee linguistic
   correctness.
-- Voice and GUI belong to later phases.
+- Whisper may normalize learner grammar or misrecognize accented speech. Transcript assessment does
+  not measure pronunciation and can affect mastery evidence.
+- Speech evaluation currently uses synthetic Kokoro audio. No varied-accent human recordings or
+  human listening study were available.
+- Browser microphone permissions, autoplay, and physical speaker playback require manual checks.
+- Lesson activities and completion remain intentionally outside scope.

@@ -172,7 +172,7 @@ class LocalLLMClient:
         return (
             f"Scenario: {scenario.title}. Target skills: {scenario.target_skills}\n"
             f"Taxonomy: {json.dumps(skills)}\nTurns: "
-            f"{json.dumps([turn.model_dump() for turn in turns])}"
+            f"{json.dumps([turn.model_dump(mode='json') for turn in turns])}"
         )
 
     @staticmethod

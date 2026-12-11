@@ -111,7 +111,7 @@ def _run_conversation(service: TutorService, learner: LearnerProfile) -> None:
             print(f"Tutor: {service.process_turn(session, learner_text)}")
         except InferenceError as error:
             print(f"Local model error: {error}")
-            print("Your response was retained. Retry or use /quit.")
+            print("Your response was not added. Retry or use /quit.")
     print("\nConversation concluded. Performing linguistic assessment...")
     result = service.finalize_profile_session(session)
     print(

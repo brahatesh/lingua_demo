@@ -40,7 +40,11 @@ def test_premature_conclusion_is_not_accepted() -> None:
 
 def test_natural_maximum_and_off_topic_boundaries() -> None:
     controller = ConversationController(
-        Settings(maximum_learner_turns=6, maximum_consecutive_off_topic=2)
+        Settings(
+            target_learner_turns=6,
+            maximum_learner_turns=6,
+            maximum_consecutive_off_topic=2,
+        )
     )
     natural = make_session(5)
     controller.apply_output(natural, output(complete=True))

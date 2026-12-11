@@ -1,6 +1,6 @@
 """Runtime settings loaded from environment variables."""
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -41,6 +41,43 @@ class Settings(BaseSettings):
     priority_goal_weight: float = Field(default=0.15, ge=0)
     recommendation_count: int = Field(default=3, ge=1, le=10)
     personalized_focus_count: int = Field(default=3, ge=1, le=3)
+    speech_recognition_model: str = "mlx-community/whisper-small.en-mlx"
+    speech_synthesis_model: str = "mlx-community/Kokoro-82M-bf16"
+    speech_voice: str = "af_heart"
+    speech_speed: float = Field(default=1.0, ge=0.75, le=1.25)
+    audio_sample_rate: int = Field(default=16000, ge=8000, le=48000)
+    audio_maximum_seconds: float = Field(default=30.0, gt=0, le=120)
+    audio_minimum_seconds: float = Field(default=0.25, ge=0.05)
+    audio_silence_rms: float = Field(default=0.003, ge=0, le=1)
+    ui_host: str = "127.0.0.1"
+    ui_port: int = Field(default=7860, ge=1024, le=65535)
     log_level: str = "WARNING"
     log_prompts: bool = False
     log_transcripts: bool = False
+
+    @model_validator(mode="after")
+    def validate_relationships(self) -> "Settings":
+        """Reject individually valid values that form unsafe calculations or limits."""
+        if self.mastery_needs_improvement_threshold >= self.mastery_proficient_threshold:
+            raise ValueError("mastery thresholds must be strictly increasing")
+        if self.mastery_minimum_evidence > self.mastery_window_size:
+            raise ValueError("minimum mastery evidence cannot exceed mastery window size")
+        if not (
+            self.minimum_turns_for_natural_conclusion
+            <= self.target_learner_turns
+            <= self.maximum_learner_turns
+        ):
+            raise ValueError(
+                "conversation turn limits must be ordered minimum <= target <= maximum"
+            )
+        if self.audio_minimum_seconds >= self.audio_maximum_seconds:
+            raise ValueError("audio minimum duration must be less than maximum duration")
+        practice_total = self.practice_exposure_weight + self.practice_recency_weight
+        priority_total = (
+            self.priority_weakness_weight
+            + self.priority_practice_weight
+            + self.priority_goal_weight
+        )
+        if practice_total <= 0 or priority_total <= 0:
+            raise ValueError("scoring weight groups must have positive totals")
+        return self

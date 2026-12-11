@@ -1,0 +1,514 @@
+{
+  "environment": {
+    "speech_recognition_runtime": "mlx-whisper",
+    "speech_recognition_model": "mlx-community/whisper-small.en-mlx",
+    "speech_synthesis_runtime": "mlx-audio",
+    "speech_synthesis_model": "mlx-community/Kokoro-82M-bf16",
+    "voice": "af_heart",
+    "all_speech_samples_synthetic": true,
+    "human_accent_recordings_available": false
+  },
+  "speech": {
+    "sample_count": 15,
+    "results": [
+      {
+        "reference": "Hello, my name is Ana.",
+        "transcript": "Hello, my name is Anna.",
+        "substitutions": 1,
+        "deletions": 0,
+        "insertions": 0,
+        "audio_seconds": 1.9,
+        "sample_rate": 24000,
+        "synthesis_ms": 1426.261208995129,
+        "preprocessing_ms": 35.653415994602256,
+        "recognition_ms": 818.097041999863
+      },
+      {
+        "reference": "I would like a bowl of soup, please.",
+        "transcript": "I would like a bowl of soup, please.",
+        "substitutions": 0,
+        "deletions": 0,
+        "insertions": 0,
+        "audio_seconds": 2.425,
+        "sample_rate": 24000,
+        "synthesis_ms": 125.71566599945072,
+        "preprocessing_ms": 35.74162499717204,
+        "recognition_ms": 146.36587499990128
+      },
+      {
+        "reference": "How much does the sandwich cost?",
+        "transcript": "How much does the sandwich cost?",
+        "substitutions": 0,
+        "deletions": 0,
+        "insertions": 0,
+        "audio_seconds": 2.3,
+        "sample_rate": 24000,
+        "synthesis_ms": 120.54841599456267,
+        "preprocessing_ms": 37.84937499585794,
+        "recognition_ms": 137.57704100135015
+      },
+      {
+        "reference": "Where is the nearest train station?",
+        "transcript": "Where is the nearest train station?",
+        "substitutions": 0,
+        "deletions": 0,
+        "insertions": 0,
+        "audio_seconds": 2.375,
+        "sample_rate": 24000,
+        "synthesis_ms": 122.32249999942724,
+        "preprocessing_ms": 37.1673749978072,
+        "recognition_ms": 138.4476250022999
+      },
+      {
+        "reference": "I goed to the museum yesterday.",
+        "transcript": "I go to the museum yesterday.",
+        "substitutions": 1,
+        "deletions": 0,
+        "insertions": 0,
+        "audio_seconds": 2.475,
+        "sample_rate": 24000,
+        "synthesis_ms": 126.89345899707405,
+        "preprocessing_ms": 38.015874997654464,
+        "recognition_ms": 136.32095800130628
+      },
+      {
+        "reference": "She work in a small office.",
+        "transcript": "She work in a small office.",
+        "substitutions": 0,
+        "deletions": 0,
+        "insertions": 0,
+        "audio_seconds": 2.125,
+        "sample_rate": 24000,
+        "synthesis_ms": 111.64908300270326,
+        "preprocessing_ms": 37.38395800610306,
+        "recognition_ms": 136.10387499647914
+      },
+      {
+        "reference": "Can you tell me where the exit is?",
+        "transcript": "Can you tell me where the exit is?",
+        "substitutions": 0,
+        "deletions": 0,
+        "insertions": 0,
+        "audio_seconds": 2.35,
+        "sample_rate": 24000,
+        "synthesis_ms": 124.00962499668822,
+        "preprocessing_ms": 37.88537500076927,
+        "recognition_ms": 145.5442500009667
+      },
+      {
+        "reference": "No, I don't need a receipt.",
+        "transcript": "No, I don't need a receipt.",
+        "substitutions": 0,
+        "deletions": 0,
+        "insertions": 0,
+        "audio_seconds": 2.075,
+        "sample_rate": 24000,
+        "synthesis_ms": 111.45625000062864,
+        "preprocessing_ms": 37.22600000037346,
+        "recognition_ms": 147.3513329983689
+      },
+      {
+        "reference": "We are meeting our friends at seven thirty.",
+        "transcript": "We are meeting our friends at 7.30.",
+        "substitutions": 2,
+        "deletions": 0,
+        "insertions": 0,
+        "audio_seconds": 2.725,
+        "sample_rate": 24000,
+        "synthesis_ms": 137.58524999866495,
+        "preprocessing_ms": 42.01229099999182,
+        "recognition_ms": 150.54666700598318
+      },
+      {
+        "reference": "I have two coffees and one tea, please.",
+        "transcript": "I have two coffees and one tea please.",
+        "substitutions": 0,
+        "deletions": 0,
+        "insertions": 0,
+        "audio_seconds": 2.75,
+        "sample_rate": 24000,
+        "synthesis_ms": 136.2581669964129,
+        "preprocessing_ms": 38.65354199660942,
+        "recognition_ms": 148.67445900017628
+      },
+      {
+        "reference": "What did you do last weekend?",
+        "transcript": "What did you do last weekend?",
+        "substitutions": 0,
+        "deletions": 0,
+        "insertions": 0,
+        "audio_seconds": 2.15,
+        "sample_rate": 24000,
+        "synthesis_ms": 117.23237499973038,
+        "preprocessing_ms": 37.19874999660533,
+        "recognition_ms": 137.98133299860638
+      },
+      {
+        "reference": "The blue shirt costs twenty five dollars.",
+        "transcript": "The blue shirt costs $25.",
+        "substitutions": 1,
+        "deletions": 2,
+        "insertions": 0,
+        "audio_seconds": 2.825,
+        "sample_rate": 24000,
+        "synthesis_ms": 141.67491700209212,
+        "preprocessing_ms": 39.485958994191606,
+        "recognition_ms": 140.77354199980618
+      },
+      {
+        "reference": "I am looking for platform number four.",
+        "transcript": "I am looking for platform number four.",
+        "substitutions": 0,
+        "deletions": 0,
+        "insertions": 0,
+        "audio_seconds": 2.575,
+        "sample_rate": 24000,
+        "synthesis_ms": 131.96624999545747,
+        "preprocessing_ms": 38.36258399678627,
+        "recognition_ms": 143.47545800410444
+      },
+      {
+        "reference": "Yesterday I cook dinner and watch a movie.",
+        "transcript": "Yesterday I cooked dinner and watch a movie.",
+        "substitutions": 1,
+        "deletions": 0,
+        "insertions": 0,
+        "audio_seconds": 3.05,
+        "sample_rate": 24000,
+        "synthesis_ms": 149.0728749995469,
+        "preprocessing_ms": 36.60641700116685,
+        "recognition_ms": 155.46212500339607
+      },
+      {
+        "reference": "Could you say that again more slowly?",
+        "transcript": "Could you say that again more slowly?",
+        "substitutions": 0,
+        "deletions": 0,
+        "insertions": 0,
+        "audio_seconds": 2.425,
+        "sample_rate": 24000,
+        "synthesis_ms": 125.38450000283774,
+        "preprocessing_ms": 35.95941700041294,
+        "recognition_ms": 140.73937499779277
+      }
+    ],
+    "totals": {
+      "substitutions": 6,
+      "deletions": 2,
+      "insertions": 0,
+      "words": 102
+    },
+    "wer": 0.0784313725490196,
+    "intentional_grammar_errors": [
+      {
+        "reference": "I goed to the museum yesterday.",
+        "transcript": "I go to the museum yesterday.",
+        "exact_normalized_match": false
+      },
+      {
+        "reference": "She work in a small office.",
+        "transcript": "She work in a small office.",
+        "exact_normalized_match": true
+      },
+      {
+        "reference": "Yesterday I cook dinner and watch a movie.",
+        "transcript": "Yesterday I cooked dinner and watch a movie.",
+        "exact_normalized_match": false
+      }
+    ],
+    "assessment_impact": [
+      {
+        "reference": "I goed to the museum yesterday.",
+        "transcript": "I go to the museum yesterday.",
+        "reference_observations": [
+          {
+            "turn_id": 1,
+            "skill_id": "past_tense",
+            "outcome": "incorrect",
+            "evidence": "goed",
+            "correction": "went",
+            "start": 2,
+            "end": 6
+          }
+        ],
+        "transcript_observations": [
+          {
+            "turn_id": 1,
+            "skill_id": "past_tense",
+            "outcome": "incorrect",
+            "evidence": "go",
+            "correction": "went",
+            "start": 2,
+            "end": 4
+          }
+        ]
+      },
+      {
+        "reference": "She work in a small office.",
+        "transcript": "She work in a small office.",
+        "reference_observations": [
+          {
+            "turn_id": 1,
+            "skill_id": "past_tense",
+            "outcome": "incorrect",
+            "evidence": "work",
+            "correction": "worked",
+            "start": 4,
+            "end": 8
+          }
+        ],
+        "transcript_observations": [
+          {
+            "turn_id": 1,
+            "skill_id": "past_tense",
+            "outcome": "incorrect",
+            "evidence": "work",
+            "correction": "worked",
+            "start": 4,
+            "end": 8
+          }
+        ]
+      },
+      {
+        "reference": "Yesterday I cook dinner and watch a movie.",
+        "transcript": "Yesterday I cooked dinner and watch a movie.",
+        "reference_observations": [
+          {
+            "turn_id": 1,
+            "skill_id": "past_tense",
+            "outcome": "incorrect",
+            "evidence": "cook",
+            "correction": "cooked",
+            "start": 12,
+            "end": 16
+          }
+        ],
+        "transcript_observations": [
+          {
+            "turn_id": 1,
+            "skill_id": "past_tense",
+            "outcome": "incorrect",
+            "evidence": "watch",
+            "correction": "watched",
+            "start": 30,
+            "end": 35
+          }
+        ]
+      }
+    ],
+    "silence_rejected": true
+  },
+  "pipeline": {
+    "sessions": [
+      {
+        "scenario": "restaurant",
+        "voice_turns": [
+          {
+            "reference": "I want soup please",
+            "recognized": "I want soup, please.",
+            "tutor": "We don\u2019t have soup on the menu. Would you like to try one of our other dishes instead?",
+            "recognition_ms": 146.4555830025347,
+            "conversation_ms": 3454.2259159934474,
+            "synthesis_ms": 270.83916700212285,
+            "backend_audio_ready_ms": 3925.1278739975533
+          },
+          {
+            "reference": "How much it cost",
+            "recognized": "How much it cost?",
+            "tutor": "That\u2019s a good question! The mushroom risotto is \u00a314, and the chicken pasta is \u00a315.50. Would you like to try one of these instead?",
+            "recognition_ms": 128.23270800436148,
+            "conversation_ms": 2960.449750004045,
+            "synthesis_ms": 537.6552090019686,
+            "backend_audio_ready_ms": 3661.0542080088635
+          }
+        ],
+        "text_fallback": {
+          "learner": "Thank you, please end the conversation",
+          "tutor": "Of course. Thank you for practicing with me today. Goodbye!",
+          "conversation_ms": 0.13037499593337998
+        },
+        "assessment_complete": true,
+        "assessment_ms": 5224.394666998705,
+        "post_session_total_ms": 5230.570541003544,
+        "component_timings_ms": {
+          "conversation": [
+            3453.26,
+            2960.015
+          ],
+          "post_session_assessment": [
+            5223.721
+          ],
+          "evidence_aggregation": [
+            0.163
+          ],
+          "database_persistence": [
+            2.36
+          ],
+          "recommendation_calculation": [
+            1.582
+          ]
+        }
+      },
+      {
+        "scenario": "weekend",
+        "voice_turns": [
+          {
+            "reference": "I goed to museum",
+            "recognized": "I go to museum.",
+            "tutor": "That sounds interesting! Did you go to the museum on Saturday or Sunday?",
+            "recognition_ms": 131.95954100228846,
+            "conversation_ms": 2943.0400830024155,
+            "synthesis_ms": 258.8159579972853,
+            "backend_audio_ready_ms": 3374.9008740051067
+          },
+          {
+            "reference": "I watch a movie",
+            "recognized": "I watch a movie.",
+            "tutor": "Oh, a movie! Which one did you watch? Was it a comedy or something else?",
+            "recognition_ms": 130.24537499586586,
+            "conversation_ms": 2039.1766660031863,
+            "synthesis_ms": 244.5570419949945,
+            "backend_audio_ready_ms": 2449.7690419957507
+          }
+        ],
+        "text_fallback": {
+          "learner": "Thank you, please end the conversation",
+          "tutor": "Of course. Thank you for practicing with me today. Goodbye!",
+          "conversation_ms": 0.06779099931009114
+        },
+        "assessment_complete": true,
+        "assessment_ms": 5981.034417003684,
+        "post_session_total_ms": 5986.924749995524,
+        "component_timings_ms": {
+          "conversation": [
+            2942.7,
+            2038.816
+          ],
+          "post_session_assessment": [
+            5980.412
+          ],
+          "evidence_aggregation": [
+            0.17
+          ],
+          "database_persistence": [
+            2.536
+          ],
+          "recommendation_calculation": [
+            1.263
+          ]
+        }
+      }
+    ],
+    "voice_turns": 4,
+    "text_fallback_turns": 2,
+    "conversation_calls": 4,
+    "persisted_sessions": 2,
+    "persisted_after_restart": 2,
+    "recommendations": [
+      {
+        "lesson": {
+          "lesson_id": "agreement_basics",
+          "title": "Subject-Verb Agreement",
+          "description": "Match common subjects with correct present verb forms.",
+          "levels": [
+            "A1",
+            "A2"
+          ],
+          "target_skills": {
+            "subject_verb_agreement": 1.0,
+            "present_tense": 0.4
+          },
+          "activity_types": [
+            "fill_in_the_blank",
+            "translation"
+          ],
+          "duration_minutes": 12,
+          "prerequisite_lessons": [],
+          "translation_languages": [
+            "Spanish",
+            "Hindi",
+            "Tamil"
+          ],
+          "remedial_for_higher_levels": true
+        },
+        "recommendation_class": "exploration",
+        "score": 1.0,
+        "target_skills": [
+          "subject_verb_agreement",
+          "present_tense"
+        ],
+        "explanation": "Exploratory practice: fewer than 5 independent Subject-verb agreement observations are available; practice need 100%. Supports everyday_communication. Appropriate for A2: Subject-Verb Agreement.",
+        "score_components": {
+          "subject_verb_agreement": 0.7142857142857143,
+          "present_tense": 0.28571428571428575
+        }
+      },
+      {
+        "lesson": {
+          "lesson_id": "articles_everyday",
+          "title": "A, An, and The",
+          "description": "Choose definite and indefinite articles in familiar contexts.",
+          "levels": [
+            "A1",
+            "A2"
+          ],
+          "target_skills": {
+            "articles": 1.0
+          },
+          "activity_types": [
+            "fill_in_the_blank",
+            "speaking"
+          ],
+          "duration_minutes": 12,
+          "prerequisite_lessons": [],
+          "translation_languages": [],
+          "remedial_for_higher_levels": true
+        },
+        "recommendation_class": "exploration",
+        "score": 1.0,
+        "target_skills": [
+          "articles"
+        ],
+        "explanation": "Exploratory practice: fewer than 5 independent Articles observations are available; practice need 100%. Supports everyday_communication. Appropriate for A2: A, An, and The.",
+        "score_components": {
+          "articles": 1.0
+        }
+      },
+      {
+        "lesson": {
+          "lesson_id": "daily_routines",
+          "title": "Describing Daily Routines",
+          "description": "Build clear present-tense sentences about regular activities.",
+          "levels": [
+            "A1",
+            "A2"
+          ],
+          "target_skills": {
+            "present_tense": 1.0,
+            "sentence_structure": 0.5
+          },
+          "activity_types": [
+            "speaking",
+            "fill_in_the_blank"
+          ],
+          "duration_minutes": 15,
+          "prerequisite_lessons": [],
+          "translation_languages": [],
+          "remedial_for_higher_levels": false
+        },
+        "recommendation_class": "exploration",
+        "score": 1.0,
+        "target_skills": [
+          "present_tense",
+          "sentence_structure"
+        ],
+        "explanation": "Exploratory practice: fewer than 5 independent Present tense usage observations are available; practice need 100%. Supports everyday_communication. Appropriate for A2: Describing Daily Routines.",
+        "score_components": {
+          "present_tense": 0.6666666666666666,
+          "sentence_structure": 0.3333333333333333
+        }
+      }
+    ],
+    "browser_playback_onset_measured": false
+  }
+}

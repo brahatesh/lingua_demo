@@ -58,6 +58,13 @@ class ActivityType(StrEnum):
     TRANSLATION = "translation"
 
 
+class InputModality(StrEnum):
+    """Supported learner input sources."""
+
+    TEXT = "text"
+    VOICE = "voice"
+
+
 class MasteryClassification(StrEnum):
     """Evidence-aware mastery labels."""
 
@@ -117,6 +124,8 @@ class LearnerTurn(StrictModel):
     turn_id: int = Field(ge=1)
     learner_response: str = Field(min_length=1)
     preceding_tutor_response: str = Field(min_length=1)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    input_modality: InputModality = InputModality.TEXT
 
 
 class ConversationOutput(StrictModel):

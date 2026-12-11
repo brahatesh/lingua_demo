@@ -1,0 +1,332 @@
+"""Thread-safe learner application logic shared by Gradio callbacks."""
+
+from __future__ import annotations
+
+import threading
+import time
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from lingua.config import Settings
+from lingua.database import LearnerDatabase
+from lingua.models import (
+    InputModality,
+    LearnerProfile,
+    LearnerSession,
+    LearningGoal,
+    MasteryClassification,
+)
+from lingua.service import TutorService
+from lingua.speech import SpeechError, SpeechRecognizer, SpeechSynthesizer
+
+
+@dataclass
+class BrowserState:
+    """Mutable state isolated to one browser session."""
+
+    browser_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    learner_id: str | None = None
+    session: LearnerSession | None = None
+    busy: bool = False
+    last_audio: str | None = None
+    last_tutor_text: str | None = None
+
+
+@dataclass(frozen=True)
+class TurnOutcome:
+    """One completed UI turn with timings and optional session feedback."""
+
+    transcript: str
+    tutor_response: str
+    audio_path: str | None
+    status: str
+    timings_ms: dict[str, float]
+    feedback: dict[str, object] | None = None
+
+
+class ApplicationController:
+    """Coordinate per-browser state without duplicating service or scoring logic."""
+
+    def __init__(
+        self,
+        settings: Settings | None = None,
+        recognizer: SpeechRecognizer | None = None,
+        synthesizer: SpeechSynthesizer | None = None,
+    ) -> None:
+        """Create local application resources and serialized model access."""
+        self.settings = settings or Settings()
+        self.recognizer = recognizer or SpeechRecognizer(self.settings)
+        self.synthesizer = synthesizer or SpeechSynthesizer(self.settings)
+        self._locks: dict[str, threading.Lock] = {}
+        self._registry_lock = threading.Lock()
+        self._inference_lock = threading.Lock()
+
+    def list_learners(self) -> list[LearnerProfile]:
+        """List profiles using a callback-scoped SQLite connection."""
+        with self._database() as database:
+            return database.list_learners()
+
+    def select_learner(self, state: BrowserState, learner_id: str) -> LearnerProfile:
+        """Select one profile when no conversation is active."""
+        with self._state_lock(state):
+            if state.session and not state.session.state.completed:
+                raise ValueError("End the active conversation before switching learner.")
+            with self._database() as database:
+                learner = database.get_learner(learner_id)
+            self._clear_audio(state)
+            state.learner_id = learner_id
+            state.session = None
+            return learner
+
+    def create_learner(
+        self,
+        state: BrowserState,
+        display_name: str,
+        primary_language: str,
+        level: str,
+        primary_goal: str | None,
+        secondary_goals: list[str] | None = None,
+    ) -> LearnerProfile:
+        """Create and select one local learner profile."""
+        with self._state_lock(state):
+            if state.session and not state.session.state.completed:
+                raise ValueError("End the active conversation before creating another learner.")
+            with self._database() as database:
+                learner = database.create_learner(
+                    display_name.strip() or "Learner",
+                    primary_language.strip() or "not specified",
+                    level,
+                    LearningGoal(primary_goal) if primary_goal else None,
+                    [LearningGoal(goal) for goal in secondary_goals or []],
+                )
+            state.learner_id = learner.learner_id
+            state.session = None
+            return learner
+
+    def update_learner(
+        self,
+        state: BrowserState,
+        display_name: str,
+        primary_language: str,
+        level: str,
+        primary_goal: str | None,
+        secondary_goals: list[str] | None = None,
+    ) -> LearnerProfile:
+        """Update selected learner preferences."""
+        learner_id = self._require_learner(state)
+        with self._state_lock(state):
+            if state.session and not state.session.state.completed:
+                raise ValueError("End the active conversation before editing the profile.")
+            with self._database() as database:
+                learner = database.update_learner(
+                    learner_id,
+                    display_name=display_name.strip() or "Learner",
+                    primary_language=primary_language.strip() or "not specified",
+                    level=level,
+                    primary_goal=LearningGoal(primary_goal) if primary_goal else None,
+                    secondary_goals=[LearningGoal(goal) for goal in secondary_goals or []],
+                )
+            return learner
+
+    def start_conversation(self, state: BrowserState, scenario_id: str) -> TurnOutcome:
+        """Start selected scenario and synthesize its authored opening message."""
+        learner_id = self._require_learner(state)
+        with self._state_lock(state):
+            if state.session and not state.session.state.completed:
+                raise ValueError("End the active conversation before starting another.")
+            with self._service() as service:
+                learner = service.database.get_learner(learner_id)
+                state.session = service.start_profile_session(learner, scenario_id)
+                opening = service.opening_message(state.session)
+            audio_path, synthesis_ms = self._synthesize(opening)
+            self._replace_audio(state, audio_path)
+            state.last_tutor_text = opening
+            return TurnOutcome(
+                transcript="",
+                tutor_response=opening,
+                audio_path=audio_path,
+                status="Ready for your response.",
+                timings_ms={"speech_synthesis": synthesis_ms},
+            )
+
+    def submit_text(self, state: BrowserState, text: str) -> TurnOutcome:
+        """Process typed text through the same conversational service as voice input."""
+        learner_text = text.strip()
+        if not learner_text:
+            raise ValueError("Enter a response or record your voice.")
+        return self._process_turn(state, learner_text, InputModality.TEXT, {})
+
+    def submit_voice(self, state: BrowserState, audio_path: str | None) -> TurnOutcome:
+        """Transcribe one recording, then use the shared conversational service."""
+        recognition = self.recognizer.transcribe(audio_path)
+        timings = {
+            "audio_preprocessing": recognition.preprocessing_ms,
+            "speech_recognition": recognition.duration_ms,
+        }
+        return self._process_turn(state, recognition.text, InputModality.VOICE, timings)
+
+    def end_conversation(self, state: BrowserState) -> dict[str, object]:
+        """Terminate, assess, persist, and summarize one active conversation."""
+        with self._state_lock(state):
+            session = self._require_session(state)
+            if not session.state.completed:
+                with self._service() as service:
+                    service.terminate(session)
+            return self._finalize(session)
+
+    def replay_audio(self, state: BrowserState) -> str:
+        """Return or regenerate tutor audio without conversation inference."""
+        if state.last_audio and Path(state.last_audio).exists():
+            return state.last_audio
+        if not state.last_tutor_text:
+            raise SpeechError("No tutor response is available to synthesize.")
+        result = self.synthesizer.synthesize(state.last_tutor_text)
+        self._replace_audio(state, str(result.path))
+        return str(result.path)
+
+    def dashboard(self, state: BrowserState) -> dict[str, object]:
+        """Return calculated summary, all skills, history, and recommendations."""
+        learner_id = self._require_learner(state)
+        with self._service() as service:
+            learner = service.database.get_learner(learner_id)
+            profiles = service.personalization.skill_profiles(learner)
+            history = service.database.recent_sessions(learner_id, limit=10)
+            statistics = service.database.learner_statistics(learner_id)
+            recommendations = service.personalization.recommendations(learner)
+            sufficient = sum(item.mastery is not None for item in profiles)
+            needs_improvement = sum(
+                item.classification == MasteryClassification.NEEDS_IMPROVEMENT for item in profiles
+            )
+            return {
+                "learner": learner,
+                "summary": {
+                    **statistics,
+                    "skills_with_sufficient_evidence": sufficient,
+                    "skills_needing_improvement": needs_improvement,
+                },
+                "skills": profiles,
+                "history": history,
+                "recommendations": recommendations,
+            }
+
+    def close_state(self, state: BrowserState) -> None:
+        """Remove temporary tutor audio and lock registry entry."""
+        self._clear_audio(state)
+        with self._registry_lock:
+            self._locks.pop(state.browser_id, None)
+
+    def _process_turn(
+        self,
+        state: BrowserState,
+        learner_text: str,
+        modality: InputModality,
+        timings: dict[str, float],
+    ) -> TurnOutcome:
+        with self._state_lock(state):
+            session = self._require_session(state)
+            if state.busy:
+                raise ValueError("Previous response is still processing.")
+            state.busy = True
+            started = time.perf_counter()
+            try:
+                inference_started = time.perf_counter()
+                with self._inference_lock, self._service() as service:
+                    tutor_response = service.process_turn(
+                        session, learner_text, input_modality=modality
+                    )
+                timings["conversation_inference_and_application"] = (
+                    time.perf_counter() - inference_started
+                ) * 1000
+                audio_path, synthesis_ms = self._synthesize(tutor_response)
+                timings["speech_synthesis"] = synthesis_ms
+                self._replace_audio(state, audio_path)
+                state.last_tutor_text = tutor_response
+                feedback = self._finalize(session) if session.state.completed else None
+                timings["total_backend"] = (time.perf_counter() - started) * 1000
+                status = "Conversation complete." if feedback else "Ready for your response."
+                return TurnOutcome(
+                    transcript=learner_text,
+                    tutor_response=tutor_response,
+                    audio_path=audio_path,
+                    status=status,
+                    timings_ms=timings,
+                    feedback=feedback,
+                )
+            finally:
+                state.busy = False
+
+    def _finalize(self, session: LearnerSession) -> dict[str, object]:
+        started = time.perf_counter()
+        with self._inference_lock, self._service() as service:
+            result = service.finalize_profile_session(session)
+            learner = service.database.get_learner(session.learner_id)
+            priorities = service.personalization.skill_profiles(learner)[:3]
+            recommendations = service.personalization.recommendations(learner)
+        return {
+            "result": result,
+            "priorities": priorities,
+            "recommendations": recommendations,
+            "total_post_session_ms": (time.perf_counter() - started) * 1000,
+        }
+
+    def _synthesize(self, text: str) -> tuple[str | None, float]:
+        try:
+            result = self.synthesizer.synthesize(text)
+        except SpeechError:
+            return None, 0.0
+        return str(result.path), result.duration_ms
+
+    def _replace_audio(self, state: BrowserState, audio_path: str | None) -> None:
+        self._clear_audio(state)
+        state.last_audio = audio_path
+
+    @staticmethod
+    def _clear_audio(state: BrowserState) -> None:
+        if state.last_audio:
+            Path(state.last_audio).unlink(missing_ok=True)
+            state.last_audio = None
+
+    def _state_lock(self, state: BrowserState) -> threading.Lock:
+        with self._registry_lock:
+            return self._locks.setdefault(state.browser_id, threading.Lock())
+
+    def _require_learner(self, state: BrowserState) -> str:
+        if not state.learner_id:
+            raise ValueError("Select or create a learner first.")
+        return state.learner_id
+
+    @staticmethod
+    def _require_session(state: BrowserState) -> LearnerSession:
+        if not state.session:
+            raise ValueError("Start a conversation first.")
+        return state.session
+
+    def _database(self) -> _DatabaseContext:
+        return _DatabaseContext(self.settings.database_path)
+
+    def _service(self) -> _ServiceContext:
+        return _ServiceContext(self.settings)
+
+
+class _DatabaseContext:
+    def __init__(self, path: str) -> None:
+        self.database = LearnerDatabase(path)
+
+    def __enter__(self) -> LearnerDatabase:
+        return self.database
+
+    def __exit__(self, *_: object) -> None:
+        self.database.close()
+
+
+class _ServiceContext:
+    def __init__(self, settings: Settings) -> None:
+        self.database = LearnerDatabase(settings.database_path)
+        self.service = TutorService(settings, database=self.database)
+
+    def __enter__(self) -> TutorService:
+        return self.service
+
+    def __exit__(self, *_: object) -> None:
+        self.database.close()

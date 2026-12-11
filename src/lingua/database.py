@@ -18,7 +18,7 @@ from lingua.models import (
     MasteryEvent,
 )
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def utc_now() -> datetime:
@@ -88,6 +88,8 @@ class LearnerDatabase:
                 learner_response TEXT NOT NULL,
                 preceding_tutor_response TEXT NOT NULL,
                 created_at TEXT NOT NULL,
+                input_modality TEXT NOT NULL DEFAULT 'text'
+                    CHECK (input_modality IN ('text', 'voice')),
                 PRIMARY KEY (session_id, turn_id)
             );
             CREATE TABLE IF NOT EXISTS skill_observations (
@@ -135,6 +137,12 @@ class LearnerDatabase:
             self.connection.execute(
                 "INSERT INTO schema_version(version) VALUES (?)", (SCHEMA_VERSION,)
             )
+        elif current == 1:
+            self.connection.execute(
+                """ALTER TABLE conversation_turns ADD COLUMN input_modality TEXT NOT NULL
+                DEFAULT 'text' CHECK (input_modality IN ('text', 'voice'))"""
+            )
+            self.connection.execute("INSERT INTO schema_version(version) VALUES (?)", (2,))
         elif current != SCHEMA_VERSION:
             raise RuntimeError(f"unsupported database schema version: {current}")
         self.connection.commit()
@@ -189,6 +197,7 @@ class LearnerDatabase:
         self,
         learner_id: str,
         *,
+        display_name: str | None = None,
         primary_language: str,
         level: str,
         primary_goal: LearningGoal | None,
@@ -201,12 +210,14 @@ class LearnerDatabase:
             **existing.model_dump(
                 exclude={
                     "primary_language",
+                    "display_name",
                     "level",
                     "primary_goal",
                     "secondary_goals",
                     "last_activity_at",
                 }
             ),
+            display_name=display_name or existing.display_name,
             primary_language=primary_language,
             level=level,
             primary_goal=primary_goal,
@@ -215,9 +226,11 @@ class LearnerDatabase:
         )
         with self.transaction() as connection:
             connection.execute(
-                """UPDATE learners SET primary_language = ?, level = ?, last_activity_at = ?
+                """UPDATE learners SET display_name = ?, primary_language = ?, level = ?,
+                last_activity_at = ?
                 WHERE learner_id = ?""",
                 (
+                    updated.display_name,
                     primary_language,
                     updated.level.value,
                     _timestamp(updated.last_activity_at),
@@ -313,14 +326,17 @@ class LearnerDatabase:
                 ),
             )
             connection.executemany(
-                "INSERT INTO conversation_turns VALUES (?, ?, ?, ?, ?)",
+                """INSERT INTO conversation_turns
+                (session_id, turn_id, learner_response, preceding_tutor_response, created_at,
+                input_modality) VALUES (?, ?, ?, ?, ?, ?)""",
                 [
                     (
                         session_id,
                         turn.turn_id,
                         turn.learner_response,
                         turn.preceding_tutor_response,
-                        _timestamp(session.started_at),
+                        _timestamp(turn.created_at),
+                        turn.input_modality.value,
                     )
                     for turn in session.state.learner_turns
                 ],
@@ -392,7 +408,15 @@ class LearnerDatabase:
             ORDER BY assessed_at DESC, observation_id DESC""",
             (learner_id, skill_id),
         ).fetchall()
-        meaningful = [row for row in rows if row["outcome"] != "uncertain"]
+        meaningful = [
+            row
+            for row in rows
+            if row["mastery_eligible"]
+            or (
+                row["outcome"] == "correct_with_assistance"
+                and row["exclusion_reason"] == "assisted observation"
+            )
+        ]
         return {
             "assisted": sum(row["outcome"] == "correct_with_assistance" for row in rows),
             "uncertain": sum(row["outcome"] == "uncertain" for row in rows),
@@ -439,3 +463,16 @@ class LearnerDatabase:
             (learner_id, limit),
         ).fetchall()
         return [dict(row) for row in rows]
+
+    def learner_statistics(self, learner_id: str) -> dict[str, int]:
+        """Return unbounded stored conversation and independent-event totals."""
+        conversations = self.connection.execute(
+            "SELECT COUNT(*) FROM conversation_sessions WHERE learner_id = ?", (learner_id,)
+        ).fetchone()[0]
+        events = self.connection.execute(
+            "SELECT COUNT(*) FROM mastery_events WHERE learner_id = ?", (learner_id,)
+        ).fetchone()[0]
+        return {
+            "completed_conversations": int(conversations),
+            "independent_mastery_events": int(events),
+        }

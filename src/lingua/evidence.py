@@ -22,6 +22,20 @@ TAXONOMY_PRECEDENCE = (
     "functional_communication",
     "vocabulary",
 )
+SUPPORTED_SKILLS = {
+    "present_tense",
+    "past_tense",
+    "continuous_tense",
+    "future_expressions",
+    "subject_verb_agreement",
+    "articles",
+    "prepositions",
+    "question_formation",
+    "sentence_structure",
+    "negation",
+    "vocabulary",
+    "functional_communication",
+}
 
 
 def observation_key(observation: SkillObservation) -> tuple[int, str, int, int, str]:
@@ -53,7 +67,14 @@ def aggregate_evidence(
     for observation in observations:
         key = observation_key(observation)
         text = turn_text.get(observation.turn_id)
-        if text is None or text[observation.start : observation.end] != observation.evidence:
+        valid_offsets = (
+            text is not None
+            and 0 <= observation.start < observation.end <= len(text)
+            and text[observation.start : observation.end] == observation.evidence
+        )
+        if observation.skill_id not in SUPPORTED_SKILLS:
+            decisions[key] = "unsupported skill identifier"
+        elif not valid_offsets:
             decisions[key] = "invalid learner-turn association or ungrounded evidence"
         elif observation.outcome == ObservationOutcome.CORRECT_WITH_ASSISTANCE:
             decisions[key] = "assisted observation"
