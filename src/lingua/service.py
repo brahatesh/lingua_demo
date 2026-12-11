@@ -1,15 +1,24 @@
 """Shared scenario conversation and post-session assessment pipeline."""
 
+import uuid
 from datetime import UTC, datetime
 
 from lingua.assessment import observation_counts
 from lingua.config import Settings
-from lingua.content import load_curriculum, load_taxonomy
+from lingua.content import (
+    load_curriculum,
+    load_goal_relevance,
+    load_lessons,
+    load_taxonomy,
+)
 from lingua.controller import ConversationController
+from lingua.database import LearnerDatabase
+from lingua.evidence import aggregate_evidence
 from lingua.llm import LocalLLMClient
 from lingua.models import (
     ConversationState,
     InstructionalLevel,
+    LearnerProfile,
     LearnerSession,
     LearnerTurn,
     Message,
@@ -18,18 +27,38 @@ from lingua.models import (
     TerminationReason,
 )
 from lingua.observability import log_event
+from lingua.personalization import PersonalizationEngine
 
 
 class TutorService:
     """Run one-call learner turns and delayed batch assessment."""
 
-    def __init__(self, settings: Settings | None = None, llm: LocalLLMClient | None = None) -> None:
+    def __init__(
+        self,
+        settings: Settings | None = None,
+        llm: LocalLLMClient | None = None,
+        database: LearnerDatabase | None = None,
+    ) -> None:
         """Load content and initialize boundaries."""
         self.settings = settings or Settings()
         self.taxonomy = load_taxonomy()
         self.curriculum = load_curriculum(self.taxonomy)
+        self.lessons = load_lessons(self.taxonomy)
+        self.goal_relevance = load_goal_relevance(self.taxonomy)
         self.controller = ConversationController(self.settings)
         self.llm = llm or LocalLLMClient(self.settings, self.taxonomy)
+        self.database = database
+        self.personalization = (
+            PersonalizationEngine(
+                self.settings,
+                database,
+                self.taxonomy,
+                self.goal_relevance,
+                self.lessons,
+            )
+            if database
+            else None
+        )
 
     def start_session(
         self,
@@ -48,8 +77,24 @@ class TutorService:
             primary_language=primary_language,
             level=normalized_level,
             learning_goal=learning_goal,
+            session_id=str(uuid.uuid4()),
             state=ConversationState(scenario_id=scenario_id, level=normalized_level),
         )
+
+    def start_profile_session(self, learner: LearnerProfile, scenario_id: str) -> LearnerSession:
+        """Create a session with compact priorities calculated before inference."""
+        session = self.start_session(
+            learner.learner_id,
+            learner.primary_language,
+            learner.level,
+            learner.primary_goal.value if learner.primary_goal else "",
+            scenario_id,
+        )
+        if self.personalization:
+            session.personalized_focus = self.personalization.conversation_focus(
+                learner, self.curriculum[scenario_id]
+            )
+        return session
 
     def opening_message(self, session: LearnerSession) -> str:
         """Return authored scenario opening without inference."""
@@ -81,10 +126,12 @@ class TutorService:
             < self.settings.minimum_turns_for_natural_conclusion
         )
         final = self.controller.apply_output(session, output)
-        if premature:
-            reply = "Let's keep talking a little longer. What would you like to explore next?"
-        elif final and not output.conversation_complete:
+        if final and not output.conversation_complete:
             reply = self._boundary_closing(session.state.termination_reason)
+        elif final:
+            reply = output.tutor_response
+        elif premature:
+            reply = "Let's keep talking a little longer. What would you like to explore next?"
         else:
             reply = output.tutor_response
         session.messages.append(Message(role="tutor", content=reply))
@@ -153,6 +200,36 @@ class TutorService:
             assessment_duration_ms=sum(batch.duration_ms for batch in session.assessment_batches),
         )
         log_event("session_completion", **result.model_dump(mode="json", exclude={"observations"}))
+        return result
+
+    def finalize_profile_session(self, session: LearnerSession) -> SessionResult:
+        """Assess and transactionally persist a profile session exactly once."""
+        if not self.database or not self.personalization:
+            raise RuntimeError("profile persistence is not configured")
+        result = self.result(session)
+        observed_at = session.ended_at or datetime.now(UTC)
+        decisions, events = aggregate_evidence(
+            session.observations,
+            session.state.learner_turns,
+            session.session_id,
+            observed_at,
+        )
+        inserted = self.database.finalize_session(
+            session,
+            decisions,
+            events,
+            assessment_complete=result.assessment_complete,
+            assessed_turns=len(result.assessed_turn_ids),
+            conversation_duration_ms=result.conversation_duration_ms,
+            assessment_duration_ms=result.assessment_duration_ms,
+            now=observed_at,
+        )
+        if inserted:
+            learner = self.database.get_learner(session.learner_id)
+            recommendations = self.personalization.recommendations(learner, now=observed_at)
+            self.database.save_recommendations(
+                learner.learner_id, recommendations, generated_at=observed_at
+            )
         return result
 
     def _scenario(self, session: LearnerSession) -> ScenarioDefinition:

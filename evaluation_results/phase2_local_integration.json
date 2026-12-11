@@ -1,0 +1,554 @@
+{
+  "generated_at": "2026-12-11T04:53:31.724159+00:00",
+  "model": "qwen3:8b",
+  "synthetic_data": true,
+  "sessions": [
+    {
+      "scenario_id": "weekend",
+      "learner_turns": 3,
+      "conversation_calls": 3,
+      "conversation_timings_ms": [
+        5163.554,
+        1816.444,
+        2413.922
+      ],
+      "assessment_duration_ms": 4819.54958300048,
+      "assessment_complete": true,
+      "observations": 2,
+      "personalized_focus": [
+        "prepositions",
+        "vocabulary",
+        "past_tense"
+      ],
+      "final_tutor_response": "That sounds fun! Did you play football with any specific friends or was it just a casual game?"
+    },
+    {
+      "scenario_id": "restaurant",
+      "learner_turns": 3,
+      "conversation_calls": 3,
+      "conversation_timings_ms": [
+        3532.737,
+        1769.153,
+        2646.149
+      ],
+      "assessment_duration_ms": 7427.654957995401,
+      "assessment_complete": true,
+      "observations": 4,
+      "personalized_focus": [
+        "articles",
+        "functional_communication",
+        "question_formation"
+      ],
+      "final_tutor_response": "The exit is through the front door, just to your left as you enter. Would you like to order anything else before we seat you?"
+    },
+    {
+      "scenario_id": "directions",
+      "learner_turns": 3,
+      "conversation_calls": 3,
+      "conversation_timings_ms": [
+        3597.197,
+        2429.143,
+        2133.011
+      ],
+      "assessment_duration_ms": 4848.573082999792,
+      "assessment_complete": true,
+      "observations": 2,
+      "personalized_focus": [
+        "vocabulary",
+        "functional_communication",
+        "prepositions"
+      ],
+      "final_tutor_response": "You're welcome! If you need more help, feel free to ask. Have a great day!"
+    }
+  ],
+  "before_recommendations": [
+    {
+      "lesson": {
+        "lesson_id": "articles_everyday",
+        "title": "A, An, and The",
+        "description": "Choose definite and indefinite articles in familiar contexts.",
+        "levels": [
+          "A1",
+          "A2"
+        ],
+        "target_skills": {
+          "articles": 1.0
+        },
+        "activity_types": [
+          "fill_in_the_blank",
+          "speaking"
+        ],
+        "duration_minutes": 12,
+        "prerequisite_lessons": [],
+        "translation_languages": [],
+        "remedial_for_higher_levels": true
+      },
+      "recommendation_class": "exploration",
+      "score": 1.0,
+      "target_skills": [
+        "articles"
+      ],
+      "explanation": "Exploratory practice: fewer than five independent Articles observations are available. Supports travel. Appropriate for A2: A, An, and The.",
+      "score_components": {
+        "articles": 1.0
+      }
+    },
+    {
+      "lesson": {
+        "lesson_id": "clarification",
+        "title": "Asking for Clarification",
+        "description": "Use natural phrases when information is unclear.",
+        "levels": [
+          "A1",
+          "A2",
+          "B1"
+        ],
+        "target_skills": {
+          "functional_communication": 1.0,
+          "question_formation": 0.5
+        },
+        "activity_types": [
+          "speaking"
+        ],
+        "duration_minutes": 10,
+        "prerequisite_lessons": [],
+        "translation_languages": [],
+        "remedial_for_higher_levels": false
+      },
+      "recommendation_class": "exploration",
+      "score": 1.0,
+      "target_skills": [
+        "functional_communication",
+        "question_formation"
+      ],
+      "explanation": "Exploratory practice: fewer than five independent Functional communication observations are available. Supports travel. Appropriate for A2: Asking for Clarification.",
+      "score_components": {
+        "functional_communication": 0.6666666666666666,
+        "question_formation": 0.3333333333333333
+      }
+    },
+    {
+      "lesson": {
+        "lesson_id": "future_plans",
+        "title": "Talking About Future Plans",
+        "description": "Express plans and intentions with common future forms.",
+        "levels": [
+          "A2",
+          "B1"
+        ],
+        "target_skills": {
+          "future_expressions": 1.0
+        },
+        "activity_types": [
+          "speaking",
+          "fill_in_the_blank"
+        ],
+        "duration_minutes": 15,
+        "prerequisite_lessons": [],
+        "translation_languages": [],
+        "remedial_for_higher_levels": false
+      },
+      "recommendation_class": "exploration",
+      "score": 1.0,
+      "target_skills": [
+        "future_expressions"
+      ],
+      "explanation": "Exploratory practice: fewer than five independent Future expressions observations are available. Supports travel. Appropriate for A2: Talking About Future Plans.",
+      "score_components": {
+        "future_expressions": 1.0
+      }
+    }
+  ],
+  "after_skill_profiles": [
+    {
+      "skill_id": "present_tense",
+      "name": "Present tense usage",
+      "correct_events": 0,
+      "incorrect_events": 0,
+      "assisted_observations": 0,
+      "uncertain_observations": 0,
+      "eligible_events": 0,
+      "mastery": null,
+      "classification": "insufficient_evidence",
+      "weakness": null,
+      "practice_need": 1.0,
+      "goal_relevance": 1.0,
+      "priority_score": 1.0,
+      "priority_components": {
+        "practice_need": 0.625,
+        "goal_relevance": 0.37499999999999994
+      },
+      "last_meaningful_practice_at": null,
+      "representative_evidence": [],
+      "excluded_observations": 0
+    },
+    {
+      "skill_id": "past_tense",
+      "name": "Past tense usage",
+      "correct_events": 0,
+      "incorrect_events": 1,
+      "assisted_observations": 0,
+      "uncertain_observations": 0,
+      "eligible_events": 1,
+      "mastery": null,
+      "classification": "insufficient_evidence",
+      "weakness": null,
+      "practice_need": 0.45001373446868564,
+      "goal_relevance": 0.6666666666666666,
+      "priority_score": 0.5312585840429285,
+      "priority_components": {
+        "practice_need": 0.28125858404292853,
+        "goal_relevance": 0.24999999999999997
+      },
+      "last_meaningful_practice_at": "2026-12-11T04:52:58.494430Z",
+      "representative_evidence": [
+        "goed"
+      ],
+      "excluded_observations": 0
+    },
+    {
+      "skill_id": "continuous_tense",
+      "name": "Continuous tense usage",
+      "correct_events": 0,
+      "incorrect_events": 0,
+      "assisted_observations": 0,
+      "uncertain_observations": 0,
+      "eligible_events": 0,
+      "mastery": null,
+      "classification": "insufficient_evidence",
+      "weakness": null,
+      "practice_need": 1.0,
+      "goal_relevance": 0.6666666666666666,
+      "priority_score": 0.875,
+      "priority_components": {
+        "practice_need": 0.625,
+        "goal_relevance": 0.24999999999999997
+      },
+      "last_meaningful_practice_at": null,
+      "representative_evidence": [],
+      "excluded_observations": 0
+    },
+    {
+      "skill_id": "future_expressions",
+      "name": "Future expressions",
+      "correct_events": 0,
+      "incorrect_events": 0,
+      "assisted_observations": 0,
+      "uncertain_observations": 0,
+      "eligible_events": 0,
+      "mastery": null,
+      "classification": "insufficient_evidence",
+      "weakness": null,
+      "practice_need": 1.0,
+      "goal_relevance": 1.0,
+      "priority_score": 1.0,
+      "priority_components": {
+        "practice_need": 0.625,
+        "goal_relevance": 0.37499999999999994
+      },
+      "last_meaningful_practice_at": null,
+      "representative_evidence": [],
+      "excluded_observations": 0
+    },
+    {
+      "skill_id": "subject_verb_agreement",
+      "name": "Subject-verb agreement",
+      "correct_events": 0,
+      "incorrect_events": 0,
+      "assisted_observations": 0,
+      "uncertain_observations": 0,
+      "eligible_events": 0,
+      "mastery": null,
+      "classification": "insufficient_evidence",
+      "weakness": null,
+      "practice_need": 1.0,
+      "goal_relevance": 0.6666666666666666,
+      "priority_score": 0.875,
+      "priority_components": {
+        "practice_need": 0.625,
+        "goal_relevance": 0.24999999999999997
+      },
+      "last_meaningful_practice_at": null,
+      "representative_evidence": [],
+      "excluded_observations": 0
+    },
+    {
+      "skill_id": "articles",
+      "name": "Articles",
+      "correct_events": 0,
+      "incorrect_events": 1,
+      "assisted_observations": 0,
+      "uncertain_observations": 0,
+      "eligible_events": 1,
+      "mastery": null,
+      "classification": "insufficient_evidence",
+      "weakness": null,
+      "practice_need": 0.45000845343134954,
+      "goal_relevance": 1.0,
+      "priority_score": 0.6562552833945934,
+      "priority_components": {
+        "practice_need": 0.28125528339459344,
+        "goal_relevance": 0.37499999999999994
+      },
+      "last_meaningful_practice_at": "2026-12-11T04:53:11.270599Z",
+      "representative_evidence": [
+        "I want soup please."
+      ],
+      "excluded_observations": 0
+    },
+    {
+      "skill_id": "prepositions",
+      "name": "Prepositions",
+      "correct_events": 0,
+      "incorrect_events": 1,
+      "assisted_observations": 0,
+      "uncertain_observations": 0,
+      "eligible_events": 1,
+      "mastery": null,
+      "classification": "insufficient_evidence",
+      "weakness": null,
+      "practice_need": 0.4500020069623246,
+      "goal_relevance": 1.0,
+      "priority_score": 0.6562512543514528,
+      "priority_components": {
+        "practice_need": 0.2812512543514529,
+        "goal_relevance": 0.37499999999999994
+      },
+      "last_meaningful_practice_at": "2026-12-11T04:53:26.866060Z",
+      "representative_evidence": [
+        "reach the station",
+        "Where is the exit?"
+      ],
+      "excluded_observations": 1
+    },
+    {
+      "skill_id": "question_formation",
+      "name": "Question formation",
+      "correct_events": 0,
+      "incorrect_events": 2,
+      "assisted_observations": 0,
+      "uncertain_observations": 0,
+      "eligible_events": 2,
+      "mastery": null,
+      "classification": "insufficient_evidence",
+      "weakness": null,
+      "practice_need": 0.40000200696232463,
+      "goal_relevance": 1.0,
+      "priority_score": 0.6250012543514528,
+      "priority_components": {
+        "practice_need": 0.2500012543514529,
+        "goal_relevance": 0.37499999999999994
+      },
+      "last_meaningful_practice_at": "2026-12-11T04:53:26.866060Z",
+      "representative_evidence": [
+        "how I can reach the station?",
+        "Can I have a water?"
+      ],
+      "excluded_observations": 0
+    },
+    {
+      "skill_id": "sentence_structure",
+      "name": "Sentence structure",
+      "correct_events": 0,
+      "incorrect_events": 1,
+      "assisted_observations": 0,
+      "uncertain_observations": 0,
+      "eligible_events": 1,
+      "mastery": null,
+      "classification": "insufficient_evidence",
+      "weakness": null,
+      "practice_need": 0.45001373446868564,
+      "goal_relevance": 0.6666666666666666,
+      "priority_score": 0.5312585840429285,
+      "priority_components": {
+        "practice_need": 0.28125858404292853,
+        "goal_relevance": 0.24999999999999997
+      },
+      "last_meaningful_practice_at": "2026-12-11T04:52:58.494430Z",
+      "representative_evidence": [
+        "We play football."
+      ],
+      "excluded_observations": 0
+    },
+    {
+      "skill_id": "negation",
+      "name": "Negation",
+      "correct_events": 0,
+      "incorrect_events": 0,
+      "assisted_observations": 0,
+      "uncertain_observations": 0,
+      "eligible_events": 0,
+      "mastery": null,
+      "classification": "insufficient_evidence",
+      "weakness": null,
+      "practice_need": 1.0,
+      "goal_relevance": 0.6666666666666666,
+      "priority_score": 0.875,
+      "priority_components": {
+        "practice_need": 0.625,
+        "goal_relevance": 0.24999999999999997
+      },
+      "last_meaningful_practice_at": null,
+      "representative_evidence": [],
+      "excluded_observations": 0
+    },
+    {
+      "skill_id": "vocabulary",
+      "name": "Vocabulary",
+      "correct_events": 0,
+      "incorrect_events": 0,
+      "assisted_observations": 0,
+      "uncertain_observations": 0,
+      "eligible_events": 0,
+      "mastery": null,
+      "classification": "insufficient_evidence",
+      "weakness": null,
+      "practice_need": 1.0,
+      "goal_relevance": 1.0,
+      "priority_score": 1.0,
+      "priority_components": {
+        "practice_need": 0.625,
+        "goal_relevance": 0.37499999999999994
+      },
+      "last_meaningful_practice_at": null,
+      "representative_evidence": [],
+      "excluded_observations": 0
+    },
+    {
+      "skill_id": "functional_communication",
+      "name": "Functional communication",
+      "correct_events": 0,
+      "incorrect_events": 0,
+      "assisted_observations": 0,
+      "uncertain_observations": 0,
+      "eligible_events": 0,
+      "mastery": null,
+      "classification": "insufficient_evidence",
+      "weakness": null,
+      "practice_need": 0.5000084534313496,
+      "goal_relevance": 1.0,
+      "priority_score": 0.6875052833945934,
+      "priority_components": {
+        "practice_need": 0.3125052833945935,
+        "goal_relevance": 0.37499999999999994
+      },
+      "last_meaningful_practice_at": "2026-12-11T04:53:11.270599Z",
+      "representative_evidence": [
+        "Where is the exit?"
+      ],
+      "excluded_observations": 1
+    }
+  ],
+  "after_recommendations": [
+    {
+      "lesson": {
+        "lesson_id": "future_plans",
+        "title": "Talking About Future Plans",
+        "description": "Express plans and intentions with common future forms.",
+        "levels": [
+          "A2",
+          "B1"
+        ],
+        "target_skills": {
+          "future_expressions": 1.0
+        },
+        "activity_types": [
+          "speaking",
+          "fill_in_the_blank"
+        ],
+        "duration_minutes": 15,
+        "prerequisite_lessons": [],
+        "translation_languages": [],
+        "remedial_for_higher_levels": false
+      },
+      "recommendation_class": "exploration",
+      "score": 1.0,
+      "target_skills": [
+        "future_expressions"
+      ],
+      "explanation": "Exploratory practice: fewer than five independent Future expressions observations are available. Supports travel. Appropriate for A2: Talking About Future Plans.",
+      "score_components": {
+        "future_expressions": 1.0
+      }
+    },
+    {
+      "lesson": {
+        "lesson_id": "restaurant_words",
+        "title": "Restaurant Vocabulary",
+        "description": "Practice useful words for menus, orders, and bills.",
+        "levels": [
+          "A1",
+          "A2"
+        ],
+        "target_skills": {
+          "vocabulary": 1.0,
+          "articles": 0.3
+        },
+        "activity_types": [
+          "speaking",
+          "translation"
+        ],
+        "duration_minutes": 12,
+        "prerequisite_lessons": [],
+        "translation_languages": [
+          "Spanish",
+          "Hindi",
+          "Tamil"
+        ],
+        "remedial_for_higher_levels": false
+      },
+      "recommendation_class": "exploration",
+      "score": 0.9206742962137102,
+      "target_skills": [
+        "vocabulary",
+        "articles"
+      ],
+      "explanation": "Exploratory practice: fewer than five independent Vocabulary observations are available. Supports travel. Appropriate for A2: Restaurant Vocabulary.",
+      "score_components": {
+        "vocabulary": 0.7692307692307692,
+        "articles": 0.151443526982941
+      }
+    },
+    {
+      "lesson": {
+        "lesson_id": "shopping_words",
+        "title": "Shopping Vocabulary",
+        "description": "Use words for sizes, prices, colors, and purchases.",
+        "levels": [
+          "A1",
+          "A2"
+        ],
+        "target_skills": {
+          "vocabulary": 1.0,
+          "question_formation": 0.3
+        },
+        "activity_types": [
+          "speaking",
+          "translation"
+        ],
+        "duration_minutes": 12,
+        "prerequisite_lessons": [],
+        "translation_languages": [
+          "Spanish",
+          "Hindi",
+          "Tamil"
+        ],
+        "remedial_for_higher_levels": false
+      },
+      "recommendation_class": "exploration",
+      "score": 0.913461827972986,
+      "target_skills": [
+        "vocabulary",
+        "question_formation"
+      ],
+      "explanation": "Exploratory practice: fewer than five independent Vocabulary observations are available. Supports travel. Appropriate for A2: Shopping Vocabulary.",
+      "score_components": {
+        "vocabulary": 0.7692307692307692,
+        "question_formation": 0.14423105874221687
+      }
+    }
+  ],
+  "persisted_session_count": 3,
+  "restart_session_count": 3,
+  "total_duration_ms": 42641.07462499669
+}

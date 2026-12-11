@@ -1,0 +1,14 @@
+{
+  "present_tense": {"everyday_communication": 1.0, "travel": 1.0, "professional_communication": 1.0, "academic_english": 0.5, "social_conversations": 1.0},
+  "past_tense": {"everyday_communication": 1.0, "travel": 0.5, "professional_communication": 0.5, "academic_english": 1.0, "social_conversations": 1.0},
+  "continuous_tense": {"everyday_communication": 1.0, "travel": 0.5, "professional_communication": 0.5, "academic_english": 0.5, "social_conversations": 1.0},
+  "future_expressions": {"everyday_communication": 1.0, "travel": 1.0, "professional_communication": 1.0, "academic_english": 0.5, "social_conversations": 1.0},
+  "subject_verb_agreement": {"everyday_communication": 1.0, "travel": 0.5, "professional_communication": 1.0, "academic_english": 1.0, "social_conversations": 0.5},
+  "articles": {"everyday_communication": 1.0, "travel": 1.0, "professional_communication": 1.0, "academic_english": 1.0, "social_conversations": 0.5},
+  "prepositions": {"everyday_communication": 1.0, "travel": 1.0, "professional_communication": 0.5, "academic_english": 1.0, "social_conversations": 0.5},
+  "question_formation": {"everyday_communication": 1.0, "travel": 1.0, "professional_communication": 1.0, "academic_english": 1.0, "social_conversations": 1.0},
+  "sentence_structure": {"everyday_communication": 1.0, "travel": 0.5, "professional_communication": 1.0, "academic_english": 1.0, "social_conversations": 0.5},
+  "negation": {"everyday_communication": 1.0, "travel": 0.5, "professional_communication": 0.5, "academic_english": 0.5, "social_conversations": 1.0},
+  "vocabulary": {"everyday_communication": 1.0, "travel": 1.0, "professional_communication": 1.0, "academic_english": 1.0, "social_conversations": 1.0},
+  "functional_communication": {"everyday_communication": 1.0, "travel": 1.0, "professional_communication": 1.0, "academic_english": 0.5, "social_conversations": 1.0}
+}

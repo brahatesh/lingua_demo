@@ -12,12 +12,14 @@ class FakeLLM:
         self.conversation_calls = 0
         self.assessment_calls = 0
         self.fail_second_batch = False
+        self.output_complete = False
+        self.on_topic = True
 
     def converse(self, session: object, scenario: object) -> ConversationOutput:
         self.conversation_calls += 1
         return ConversationOutput(
-            on_topic=True,
-            conversation_complete=False,
+            on_topic=self.on_topic,
+            conversation_complete=self.output_complete,
             tutor_response="That sounds good. What happened next?",
         )
 
@@ -94,3 +96,19 @@ def test_natural_explicit_stop_skips_conversation_inference() -> None:
     assert fake.conversation_calls == 0
     assert session.state.termination_reason == "learner_request"
     assert "Goodbye" in reply
+
+
+def test_controller_final_state_beats_premature_model_conclusion() -> None:
+    fake = FakeLLM()
+    fake.output_complete = True
+    fake.on_topic = False
+    service = TutorService(
+        Settings(minimum_turns_for_natural_conclusion=5, maximum_consecutive_off_topic=1),
+        fake,  # type: ignore[arg-type]
+    )
+    session = service.start_session("id", "Spanish", "A2", "travel", "restaurant")
+    service.opening_message(session)
+    reply = service.process_turn(session, "unrelated")
+
+    assert session.state.completed
+    assert "keep talking" not in reply

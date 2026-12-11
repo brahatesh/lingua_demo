@@ -40,6 +40,41 @@ class TerminationReason(StrEnum):
     OFF_TOPIC_LIMIT = "off_topic_limit"
 
 
+class LearningGoal(StrEnum):
+    """Supported learner goals."""
+
+    EVERYDAY_COMMUNICATION = "everyday_communication"
+    TRAVEL = "travel"
+    PROFESSIONAL_COMMUNICATION = "professional_communication"
+    ACADEMIC_ENGLISH = "academic_english"
+    SOCIAL_CONVERSATIONS = "social_conversations"
+
+
+class ActivityType(StrEnum):
+    """Available fictional structured lesson activity types."""
+
+    FILL_IN_THE_BLANK = "fill_in_the_blank"
+    SPEAKING = "speaking"
+    TRANSLATION = "translation"
+
+
+class MasteryClassification(StrEnum):
+    """Evidence-aware mastery labels."""
+
+    INSUFFICIENT_EVIDENCE = "insufficient_evidence"
+    NEEDS_IMPROVEMENT = "needs_improvement"
+    DEVELOPING = "developing"
+    PROFICIENT = "proficient"
+
+
+class RecommendationClass(StrEnum):
+    """Reason a lesson enters recommendations."""
+
+    REMEDIATION = "remediation"
+    REINFORCEMENT = "reinforcement"
+    EXPLORATION = "exploration"
+
+
 class SkillDefinition(StrictModel):
     """One broad linguistic assessment category."""
 
@@ -125,6 +160,85 @@ class SkillObservation(GeneratedObservation):
     end: int = Field(ge=0)
 
 
+class LearnerProfile(StrictModel):
+    """Persistent learner preferences."""
+
+    learner_id: str
+    display_name: str = Field(min_length=1)
+    primary_language: str = Field(min_length=1)
+    level: InstructionalLevel
+    primary_goal: LearningGoal | None = None
+    secondary_goals: list[LearningGoal] = Field(default_factory=list)
+    created_at: datetime
+    last_activity_at: datetime
+
+    @model_validator(mode="after")
+    def validate_goals(self) -> LearnerProfile:
+        """Reject duplicated primary or secondary goals."""
+        goals = [goal for goal in [self.primary_goal, *self.secondary_goals] if goal]
+        if len(goals) != len(set(goals)):
+            raise ValueError("learning goals must be unique")
+        return self
+
+
+class LessonDefinition(StrictModel):
+    """Validated metadata for one fictional structured lesson."""
+
+    lesson_id: str
+    title: str
+    description: str
+    levels: list[InstructionalLevel] = Field(min_length=1)
+    target_skills: dict[str, float]
+    activity_types: list[ActivityType] = Field(min_length=1)
+    duration_minutes: int = Field(gt=0)
+    prerequisite_lessons: list[str] = Field(default_factory=list)
+    translation_languages: list[str] = Field(default_factory=list)
+    remedial_for_higher_levels: bool = False
+
+
+class MasteryEvent(StrictModel):
+    """One conservative independent event per learner turn and skill."""
+
+    session_id: str
+    turn_id: int
+    skill_id: str
+    outcome: ObservationOutcome
+    observed_at: datetime
+
+
+class SkillProfile(StrictModel):
+    """Calculated evidence, mastery, recency, and priority for one skill."""
+
+    skill_id: str
+    name: str
+    correct_events: int
+    incorrect_events: int
+    assisted_observations: int
+    uncertain_observations: int
+    eligible_events: int
+    mastery: float | None
+    classification: MasteryClassification
+    weakness: float | None
+    practice_need: float
+    goal_relevance: float | None
+    priority_score: float
+    priority_components: dict[str, float]
+    last_meaningful_practice_at: datetime | None
+    representative_evidence: list[str]
+    excluded_observations: int
+
+
+class LessonRecommendation(StrictModel):
+    """Deterministic lesson ranking result and explanation."""
+
+    lesson: LessonDefinition
+    recommendation_class: RecommendationClass
+    score: float
+    target_skills: list[str]
+    explanation: str
+    score_components: dict[str, float]
+
+
 class AssessmentBatchResult(StrictModel):
     """Validated result and diagnostics for one assessment batch."""
 
@@ -159,6 +273,8 @@ class LearnerSession(StrictModel):
     primary_language: str
     level: InstructionalLevel
     learning_goal: str
+    session_id: str = ""
+    personalized_focus: list[str] = Field(default_factory=list)
     state: ConversationState
     messages: list[Message] = Field(default_factory=list)
     observations: list[SkillObservation] = Field(default_factory=list)

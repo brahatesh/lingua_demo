@@ -61,3 +61,8 @@ def test_explicit_termination_is_immediate() -> None:
     ConversationController(Settings()).terminate(session)
     assert session.state.completed
     assert session.state.termination_reason == "learner_request"
+
+
+def test_exit_in_scenario_question_does_not_terminate() -> None:
+    assert not ConversationController.is_explicit_termination("Where is the exit?")
+    assert ConversationController.is_explicit_termination("Exit this conversation")

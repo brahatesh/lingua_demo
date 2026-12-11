@@ -50,7 +50,8 @@ class ConversationController:
             r"\b(?:i (?:need|have) to|let me|please) stop\b",
             r"\b(?:end|stop) (?:the |this )?conversation\b",
             r"\b(?:i am|i'm) done\b",
-            r"\b(?:quit|exit)\b",
+            r"^(?:/quit|quit|exit)$",
+            r"\b(?:quit|exit) (?:the |this )?(?:conversation|session)\b",
         )
         normalized = learner_text.casefold()
         return any(re.search(pattern, normalized) for pattern in patterns)

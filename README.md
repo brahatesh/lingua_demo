@@ -1,9 +1,10 @@
 # Lingua
 
 Lingua is a local text-based English conversation tutor built for an AI/ML for Leaders assignment.
-Phase 1 provides five natural everyday scenarios at A1, A2, and B1. One local LLM call conducts
-each learner turn. Detailed grounded linguistic assessment runs in small batches after conversation
-termination.
+It provides five natural everyday scenarios at A1, A2, and B1. One local LLM call conducts each
+learner turn. Detailed grounded linguistic assessment runs after conversation termination. Phase 2
+adds persistent learner profiles, conservative skill estimates, practice priorities, and
+deterministic recommendations from a catalog of fictional structured lessons.
 
 ## Requirements
 
@@ -38,6 +39,10 @@ LINGUA_MINIMUM_TURNS_FOR_NATURAL_CONCLUSION=5
 LINGUA_TARGET_LEARNER_TURNS=10
 LINGUA_MAXIMUM_LEARNER_TURNS=15
 LINGUA_MAXIMUM_CONSECUTIVE_OFF_TOPIC=3
+LINGUA_DATABASE_PATH=lingua.db
+LINGUA_MASTERY_WINDOW_SIZE=30
+LINGUA_MASTERY_MINIMUM_EVIDENCE=5
+LINGUA_RECOMMENDATION_COUNT=3
 ```
 
 Prompt and transcript logging remain disabled by default.
@@ -51,7 +56,12 @@ ollama serve
 lingua
 ```
 
-Use `/help` or `/quit` during a conversation. `/quit` still triggers post-session assessment.
+Create or select a learner profile from the terminal menu. The menu supports conversations, skill
+profiles, recommendations, recent history, preference editing, and learner switching. Use `/help`
+or `/quit` during a conversation. `/quit` still triggers post-session assessment and persistence.
+
+Learner databases remain local and are ignored by Git. Delete the configured database file to reset
+all local learner profiles and history.
 
 ## Test and evaluate
 
@@ -61,6 +71,7 @@ python -m ruff format --check .
 python -m pytest
 lingua-evaluate
 python scripts/evaluate_conversations.py
+python scripts/evaluate_phase2.py
 ```
 
 ## Known limitations
@@ -69,5 +80,11 @@ python scripts/evaluate_conversations.py
 - Linguistic quality depends on local `qwen3:8b` behavior.
 - Historical benchmark labels map into broader categories; improved agreement does not prove
   improved linguistic reasoning.
-- Session state remains in memory. Phase 2 owns persistence, mastery, and recommendations.
+- Mastery uses assessor observations and deterministic filters; it is provisional, not certified
+  linguistic or CEFR measurement.
+- Goal relevance and lesson weights are curriculum assumptions, not learned coefficients.
+- Lesson activities and completion tracking are not implemented. Recommendations cover metadata
+  only, so prerequisite completion is not inferred.
+- Deterministic evidence filtering limits known inflation paths but cannot guarantee linguistic
+  correctness.
 - Voice and GUI belong to later phases.

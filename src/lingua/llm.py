@@ -147,12 +147,20 @@ class LocalLLMClient:
         return {"models": sorted(required), "available_models": sorted(names)}
 
     def _conversation_prompt(self, session: LearnerSession, scenario: ScenarioDefinition) -> str:
-        history = session.messages[-self.settings.maximum_history_messages :]
+        # Sessions are capped at 15 learner turns, so full history safely preserves learner facts.
+        history = session.messages
+        focus = (
+            "Create natural opportunities for these learner priorities without turning the "
+            f"conversation into a grammar exercise: {session.personalized_focus}."
+            if session.personalized_focus
+            else "No established learner weakness; use scenario targets for exploratory practice."
+        )
         return (
             f"Scenario: {json.dumps(scenario.model_dump(mode='json'))}\n"
             f"Level: {session.level.value}\n"
             f"Level guidance: {scenario.level_guidance[session.level]}\n"
             f"Learning goal: {session.learning_goal}\n"
+            f"Personalized guidance: {focus}\n"
             f"Learner turns: {len(session.state.learner_turns)}\n"
             f"Target length: about {self.settings.target_learner_turns} turns; maximum: "
             f"{self.settings.maximum_learner_turns}\nRecent history: "
