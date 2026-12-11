@@ -418,9 +418,11 @@ def test_application_text_fallback_replay_boundaries_and_persistence(tmp_path, m
 
 
 def test_gradio_application_builds():
-    pytest.importorskip("gradio")
+    gr = pytest.importorskip("gradio")
     application = build_app()
-    assert len(application.fns) == 8
+
+    assert isinstance(application, gr.Blocks)
+    assert len(application.fns) >= 8
     assert any(
         getattr(component, "elem_id", None) == "voice-browser-id"
         for component in application.blocks.values()

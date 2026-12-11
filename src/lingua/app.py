@@ -324,7 +324,14 @@ class ApplicationController:
         with self._inference_lock, self._service() as service:
             result = service.finalize_profile_session(session)
             learner = service.database.get_learner(session.learner_id)
-            priorities = service.personalization.skill_profiles(learner)[:3]
+            profiles = service.personalization.skill_profiles(learner)
+            priorities = sorted(
+                profiles,
+                key=lambda item: (
+                    -item.priority_score,
+                    item.skill_id,
+                ),
+            )[:3]
             recommendations = service.personalization.recommendations(learner)
         return {
             "result": result,

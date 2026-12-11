@@ -117,7 +117,6 @@ VOICE_JS = r"""
                 !['listening', 'learner_speaking'].includes(next);
 
             send.disabled = text.disabled;
-            send.disabled = text.disabled;
             mute.disabled = !sessionId || next === 'completed';
             end.disabled =
                 !sessionId ||
@@ -604,7 +603,9 @@ def build_app(controller: ApplicationController | None = None):
         for item in initial_profiles
     ]
     with gr.Blocks(title="Lingua", analytics_enabled=False, delete_cache=(3600, 3600)) as demo:
-        browser_state = gr.State(value=BrowserState, delete_callback=app_controller.close_state)
+        browser_state = gr.State(
+            value=lambda: BrowserState(), delete_callback=app_controller.close_state
+        )
         browser_id = gr.Textbox(elem_id="voice-browser-id", elem_classes="hidden-transport")
         scenario_id = gr.Textbox(
             value=scenario_choices[0][1],
