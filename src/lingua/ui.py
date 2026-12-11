@@ -112,10 +112,16 @@ VOICE_JS = r"""
             stage.dataset.state = next;
             status.textContent = labels[next] || next;
             error.textContent = msg;
-            text.disabled = !sessionId || ['processing', 'assessing', 'completed'].includes(next);
+            text.disabled =
+                !sessionId ||
+                !['listening', 'learner_speaking'].includes(next);
+
+            send.disabled = text.disabled;
             send.disabled = text.disabled;
             mute.disabled = !sessionId || next === 'completed';
-            end.disabled = !sessionId || next === 'completed';
+            end.disabled =
+                !sessionId ||
+                ['assessing', 'completed'].includes(next);
             recover.hidden = next !== 'recoverable_error' || replay.hidden === false;
             if (['listening', 'learner_speaking'].includes(next) && !muted) startRecorder();
             else stopRecorder(false)
@@ -181,20 +187,48 @@ VOICE_JS = r"""
             }
         };
         player.onended = async () => {
-            if (!sessionId) return;
+            if (!sessionId || interaction !== 'tutor_speaking') {
+                return;
+            }
+
+            const currentGeneration = sessionGeneration;
+            const currentSession = sessionId;
+
             setState('processing');
+
             try {
-                const data = await api('/api/voice/playback-complete', json({
-                    browser_id: browser(),
-                    session_id: sessionId
-                }));
+                const data = await api(
+                    '/api/voice/playback-complete',
+                    json({
+                        browser_id: browser(),
+                        session_id: currentSession
+                    })
+                );
+
+                // Ignore responses from an invalidated conversation.
+                if (
+                    currentGeneration !== sessionGeneration ||
+                    currentSession !== sessionId
+                ) {
+                    return;
+                }
+
                 if (data.state === 'completed') {
                     await releaseMicrophone();
+
                     setState('completed');
                     showFeedback(data.feedback);
-                } else setState('listening')
+                } else {
+                    setState('listening');
+                }
             } catch (e) {
-                setState('recoverable_error', e.message)
+                if (
+                    currentGeneration !== sessionGeneration ||
+                    currentSession !== sessionId
+                ) {
+                    return;
+                }
+                setState('recoverable_error', e.message);
             }
         };
         const setupAudio = async () => {
@@ -354,10 +388,34 @@ VOICE_JS = r"""
         };
         start.onclick = async () => {
             if (!browser()) {
-                setState('recoverable_error', 'Select or create a learner first.');
-                return
+                setState('idle', 'Select or create a learner first.');
+                return;
             }
             sessionGeneration += 1;
+            // Reset state inherited from the previous conversation.
+            sessionId = null;
+            lastAudio = null;
+            muted = false;
+
+            speaking = false;
+            speechAt = 0;
+            silenceAt = 0;
+            onsetAt = 0;
+
+            chunks = [];
+            pre = [];
+            firstChunk = null;
+
+            stage.dataset.muted = 'false';
+            mute.textContent = 'Mute';
+
+            replay.hidden = true;
+            recover.hidden = true;
+
+            player.pause();
+            player.removeAttribute('src');
+            player.load();
+
             start.disabled = true;
             messages.innerHTML = '';
             caption.textContent = 'Requesting microphone access…';
@@ -371,8 +429,8 @@ VOICE_JS = r"""
                 mute.disabled = false;
                 end.disabled = false
             } catch (e) {
-                setState('recoverable_error', e.message);
-                start.disabled = false
+                await releaseMicrophone();
+                setState('idle', e.message);
             }
         };
         replay.onclick = async () => {
@@ -424,7 +482,13 @@ VOICE_JS = r"""
         };
         const sendText = async () => {
             const content = text.value.trim();
-            if (!content) return;
+            if (
+                !content ||
+                !sessionId ||
+                !['listening', 'learner_speaking'].includes(interaction)
+            ) {
+                return;
+            }
             const currentGeneration = sessionGeneration;
             const currentSession = sessionId;
             setState('processing');
@@ -464,26 +528,51 @@ VOICE_JS = r"""
             }
         };
         end.onclick = async () => {
+            if (
+                !sessionId ||
+                interaction === 'completed' ||
+                interaction === 'assessing'
+            ) {
+                return;
+            }
+
+            const currentSession = sessionId;
+
+            // Invalidate pending conversation responses.
             sessionGeneration += 1;
-            stopRecorder(false);
+
+            const currentGeneration = sessionGeneration;
+
+            player.pause();
             setState('assessing');
-            if (stream) {
-                stream.getTracks().forEach(t => t.stop());
-                stream = null
-            }
-            if (context) {
-                await context.close();
-                context = null
-            }
+
             try {
-                const data = await api('/api/voice/end', json({
-                    browser_id: browser(),
-                    session_id: sessionId
-                }));
+                await releaseMicrophone();
+
+                const data = await api(
+                    '/api/voice/end',
+                    json({
+                        browser_id: browser(),
+                        session_id: currentSession
+                    })
+                );
+
+                if (
+                    currentGeneration !== sessionGeneration ||
+                    currentSession !== sessionId
+                ) {
+                    return;
+                }
+
                 setState('completed');
-                showFeedback(data.feedback)
+                showFeedback(data.feedback);
+
             } catch (e) {
-                setState('recoverable_error', e.message)
+                if (currentGeneration !== sessionGeneration) {
+                    return;
+                }
+
+                setState('recoverable_error', e.message);
             }
         };
         window.addEventListener('beforeunload', () => {
@@ -515,7 +604,7 @@ def build_app(controller: ApplicationController | None = None):
         for item in initial_profiles
     ]
     with gr.Blocks(title="Lingua", analytics_enabled=False, delete_cache=(3600, 3600)) as demo:
-        browser_state = gr.State(BrowserState(), delete_callback=app_controller.close_state)
+        browser_state = gr.State(value=BrowserState, delete_callback=app_controller.close_state)
         browser_id = gr.Textbox(elem_id="voice-browser-id", elem_classes="hidden-transport")
         scenario_id = gr.Textbox(
             value=scenario_choices[0][1],

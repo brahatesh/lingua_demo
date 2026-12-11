@@ -183,6 +183,8 @@ class ApplicationController:
         defer_finalization: bool = False,
     ) -> TurnOutcome:
         """Transcribe one recording, then use the shared conversational service."""
+        with self._state_lock(state):
+            expected_session_id = self._require_session(state).session_id
         recognition = self.recognizer.transcribe(audio_path)
         timings = {
             "audio_preprocessing": recognition.preprocessing_ms,
@@ -194,6 +196,7 @@ class ApplicationController:
             InputModality.VOICE,
             timings,
             defer_finalization=defer_finalization,
+            expected_session_id=expected_session_id,
         )
 
     def state_for(self, browser_id: str) -> BrowserState:
@@ -271,9 +274,15 @@ class ApplicationController:
         timings: dict[str, float],
         *,
         defer_finalization: bool = False,
+        expected_session_id: str | None = None,
     ) -> TurnOutcome:
         with self._state_lock(state):
             session = self._require_session(state)
+            if expected_session_id is not None and session.session_id != expected_session_id:
+                raise ValueError("The original conversation is no longer active.")
+
+            if session.state.completed:
+                raise ValueError("The conversation has already ended.")
             if state.busy:
                 raise ValueError("Previous response is still processing.")
             state.busy = True

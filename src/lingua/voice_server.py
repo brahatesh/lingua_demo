@@ -38,9 +38,10 @@ def install_voice_routes(
     async def start_voice(request: Request):
         data = await request.json()
         browser_id = str(data.get("browser_id", ""))
-        lifecycle = manager.start(browser_id)
+        lifecycle = None
         try:
             state = controller.state_for(browser_id)
+            lifecycle = manager.start(browser_id)
             outcome = await run_in_threadpool(
                 controller.start_conversation,
                 state,
@@ -52,7 +53,8 @@ def install_voice_routes(
             lifecycle.state = VoiceState.TUTOR_SPEAKING
             return _payload(lifecycle, outcome.tutor_response, outcome.audio_path)
         except (SpeechError, ValueError) as error:
-            manager.remove(browser_id)
+            if lifecycle is not None:
+                manager.remove(browser_id)
             raise failure(error) from error
 
     @app.post("/api/voice/turn")
@@ -63,8 +65,10 @@ def install_voice_routes(
         event_id = str(form.get("event_id", ""))
         upload = form.get("audio")
         path: Path | None = None
+        turn_reserved = False
         try:
             manager.accept_turn(browser_id, session_id, event_id)
+            turn_reserved = True
             if upload is None or not hasattr(upload, "read"):
                 raise SpeechError("No learner audio was received.")
             suffix = Path(getattr(upload, "filename", "voice.webm")).suffix or ".webm"
@@ -106,11 +110,12 @@ def install_voice_routes(
             InferenceError,
             ValueError,
         ) as error:
-            with suppress(ValueError):
-                manager.fail_processing(
-                    browser_id,
-                    session_id,
-                )
+            if turn_reserved:
+                with suppress(ValueError):
+                    manager.fail_processing(
+                        browser_id,
+                        session_id,
+                    )
 
             raise failure(error) from error
         finally:
@@ -123,8 +128,10 @@ def install_voice_routes(
         browser_id = str(data.get("browser_id", ""))
         session_id = str(data.get("session_id", ""))
         event_id = str(data.get("event_id", ""))
+        turn_reserved = False
         try:
             manager.accept_turn(browser_id, session_id, event_id, is_audio=False)
+            turn_reserved = True
             outcome = await run_in_threadpool(
                 controller.submit_text,
                 controller.state_for(browser_id),
@@ -157,11 +164,12 @@ def install_voice_routes(
             InferenceError,
             ValueError,
         ) as error:
-            with suppress(ValueError):
-                manager.fail_processing(
-                    browser_id,
-                    session_id,
-                )
+            if turn_reserved:
+                with suppress(ValueError):
+                    manager.fail_processing(
+                        browser_id,
+                        session_id,
+                    )
 
             raise failure(error) from error
 

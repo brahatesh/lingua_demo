@@ -45,10 +45,26 @@ class VoiceSessionManager:
         self._lock = threading.RLock()
 
     def start(self, browser_id: str) -> VoiceSession:
-        """Replace any older lifecycle and enter connecting state."""
+        """Start a lifecycle only when no active session exists."""
+        if not browser_id.strip():
+            raise ValueError("Invalid browser identifier.")
+
         with self._lock:
-            session = VoiceSession(browser_id=browser_id, state=VoiceState.CONNECTING)
+            existing = self._sessions.get(browser_id)
+
+            if existing is not None and existing.state not in {
+                VoiceState.IDLE,
+                VoiceState.COMPLETED,
+            }:
+                raise ValueError("End the active conversation before starting another.")
+
+            session = VoiceSession(
+                browser_id=browser_id,
+                state=VoiceState.CONNECTING,
+            )
+
             self._sessions[browser_id] = session
+
             return session
 
     def get(self, browser_id: str, session_id: str) -> VoiceSession:
@@ -108,9 +124,13 @@ class VoiceSessionManager:
         """Stop accepting audio immediately while pending processing settles."""
         with self._lock:
             session = self.get(browser_id, session_id)
-            if session.state == VoiceState.COMPLETED:
-                raise ValueError("Voice conversation is already complete.")
+            if session.state in {
+                VoiceState.COMPLETED,
+                VoiceState.ASSESSING,
+            }:
+                raise ValueError("Voice conversation is already ending or complete.")
             session.state = VoiceState.ASSESSING
+            session.finalization_started = True
             return session
 
     def fail_processing(self, browser_id: str, session_id: str) -> VoiceSession:

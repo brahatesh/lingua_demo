@@ -448,6 +448,22 @@ def test_voice_lifecycle_rejects_duplicate_stale_and_playback_audio():
     lifecycle.state = VoiceState.LISTENING
     with pytest.raises(ValueError, match="Duplicate"):
         manager.accept_turn("browser", lifecycle.session_id, "event-1")
+
+    # Starting another conversation while one is active must fail.
+    with pytest.raises(ValueError, match="End the active conversation"):
+        manager.start("browser")
+
+    # End the existing conversation before starting another.
+    manager.request_end("browser", lifecycle.session_id)
+
+    manager.transition(
+        "browser",
+        lifecycle.session_id,
+        {VoiceState.ASSESSING},
+        VoiceState.COMPLETED,
+    )
+
+    # A completed conversation can now be replaced.
     replacement = manager.start("browser")
     with pytest.raises(ValueError, match="inactive conversation"):
         manager.get("browser", lifecycle.session_id)
