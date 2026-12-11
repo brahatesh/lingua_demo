@@ -1,8 +1,8 @@
 # Lingua
 
-Lingua is a local voice and text English-learning prototype for an AI/ML for Leaders assignment.
-Five everyday scenarios support A1, A2, and B1 instructional levels. One local Qwen call conducts
-each normal learner turn. Detailed grounded assessment runs only after conversation termination.
+Lingua is a voice and text English-learning prototype for an AI/ML for Leaders assignment.
+Five everyday scenarios support A1, A2, and B1 instructional levels. Groq generates conversation
+by default; local Ollama remains available. Local Qwen assessment runs only after termination.
 Persistent profiles, conservative skill estimates, progress, and deterministic structured lesson
 recommendations appear in a Gradio learner application and remain available in the terminal app.
 
@@ -13,8 +13,10 @@ recommendations appear in a Gradio learner application and remain available in t
 - Homebrew `ffmpeg` and `espeak-ng`
 - Ollama running locally
 - Ollama model `qwen3:8b`
+- Groq API key for default conversational inference
 
-All inference remains local. No cloud AI service is used.
+Raw audio, speech recognition, speech synthesis, assessment, SQLite data, and learner records stay
+local. With Groq selected, conversation text plus compact level and skill guidance is sent to Groq.
 
 ## Installation
 
@@ -28,20 +30,22 @@ ollama pull qwen3:8b
 
 ## Configuration
 
-Settings use `LINGUA_` environment variables. Important defaults:
+Copy `.env.example` to `.env`, add `GROQ_API_KEY`, and keep `.env` untracked. Settings use
+`LINGUA_` environment variables except Groq's standard key name. Important defaults:
 
 ```text
-LINGUA_CONVERSATION_MODEL=qwen3:8b
+LINGUA_CONVERSATION_PROVIDER=groq
+LINGUA_CONVERSATION_MODEL=openai/gpt-oss-120b
 LINGUA_CONVERSATION_TEMPERATURE=0.5
-LINGUA_CONVERSATION_THINKING=false
+LINGUA_CONVERSATION_REASONING_EFFORT=low
+GROQ_API_KEY=
 LINGUA_ASSESSMENT_MODEL=qwen3:8b
 LINGUA_ASSESSMENT_TEMPERATURE=0.0
 LINGUA_ASSESSMENT_THINKING=false
 LINGUA_ASSESSMENT_BATCH_SIZE=3
-LINGUA_MINIMUM_TURNS_FOR_NATURAL_CONCLUSION=5
+LINGUA_MINIMUM_TURNS_FOR_NATURAL_CONCLUSION=8
 LINGUA_TARGET_LEARNER_TURNS=10
 LINGUA_MAXIMUM_LEARNER_TURNS=15
-LINGUA_MAXIMUM_CONSECUTIVE_OFF_TOPIC=3
 LINGUA_DATABASE_PATH=lingua.db
 LINGUA_MASTERY_WINDOW_SIZE=30
 LINGUA_MASTERY_MINIMUM_EVIDENCE=5
@@ -55,6 +59,15 @@ LINGUA_UI_PORT=7860
 ```
 
 Prompt and transcript logging remain disabled by default.
+
+For entirely local conversation generation:
+
+```dotenv
+LINGUA_CONVERSATION_PROVIDER=ollama
+LINGUA_CONVERSATION_MODEL=qwen3:8b
+```
+
+Provider errors never trigger automatic fallback to another provider.
 
 ## Run
 
@@ -75,7 +88,7 @@ Processed voice transcripts are preserved and cannot be edited retroactively. If
 wrong, use text input for the intended next response; do not use text input to improve spoken grammar.
 
 The first voice use downloads model weights into the normal Hugging Face cache. No weights enter the
-repository. Normal inference then remains local. Raw recordings use temporary files and are deleted.
+repository. Raw recordings use temporary files and are deleted.
 
 Run the existing terminal application with `lingua`. Use `/help` or `/quit` during a conversation.
 
@@ -102,13 +115,14 @@ python scripts/evaluate_conversations.py
 python scripts/evaluate_phase2.py
 python scripts/evaluate_phase3.py
 python scripts/evaluate_voice_refinement.py
-python scripts/evaluate_conversation_authenticity.py
 ```
 
 ## Known limitations
 
 - Instructional levels guide language but are not certified CEFR assessments.
-- Linguistic quality depends on local `qwen3:8b` behavior.
+- Conversation quality depends on selected provider model. Transactional completion partly depends
+  on model interpretation; Python still enforces session boundaries.
+- Groq-backed conversation requires network availability and sends bounded text context off-device.
 - Historical benchmark labels map into broader categories; improved agreement does not prove
   improved linguistic reasoning.
 - Mastery uses assessor observations and deterministic filters; it is provisional, not certified
@@ -125,6 +139,6 @@ python scripts/evaluate_conversation_authenticity.py
 - Browser microphone permissions, autoplay, and physical speaker playback require manual checks.
 - Browser voice activity detection uses fixed engineering thresholds. It is not a clinical or
   empirically optimized detector and may need adjustment for unusually noisy rooms.
-- Character-first prompting reduces rigid interview behavior but does not guarantee topic memory or
-  factual consistency on every Qwen generation. Review retained evaluation transcripts.
+- Character-first prompting does not guarantee topic memory or factual consistency on every model
+  generation. Review retained evaluation transcripts.
 - Lesson activities and completion remain intentionally outside scope.

@@ -92,6 +92,11 @@ def _run_conversation(service: TutorService, learner: LearnerProfile) -> None:
     title = _choose("Conversation scenario", [item.title for item in scenarios])
     scenario = next(item for item in scenarios if item.title == title)
     session = service.start_profile_session(learner, scenario.scenario_id)
+    if service.settings.conversation_provider == "groq":
+        print(
+            "\nPrivacy: conversation text, level guidance, and compact skill priorities "
+            "are sent to Groq. Audio, assessment, speech synthesis, and learner records stay local."
+        )
     if session.personalized_focus:
         print(f"Practice focus: {', '.join(session.personalized_focus)}")
     print("\nCommands: /help, /quit")
@@ -131,10 +136,14 @@ def main() -> None:
     configure_logging(settings.log_level)
     database = LearnerDatabase(settings.database_path)
     service = TutorService(settings, database=database)
-    print("Lingua — local personalized English practice")
+    print("Lingua — personalized English practice")
     try:
         model_status = service.llm.check_model()
-        print(f"Local models ready: {', '.join(model_status['models'])}")
+        print(
+            f"Conversation ready: {model_status['conversation_provider']}/"
+            f"{model_status['conversation_model']}; local assessment: "
+            f"{model_status['assessment_model']}"
+        )
         learner = _select_profile(database)
         while True:
             action = _choose(
@@ -169,7 +178,7 @@ def main() -> None:
             else:
                 break
     except InferenceError as error:
-        raise SystemExit(f"Cannot start local inference: {error}") from error
+        raise SystemExit(f"Cannot start inference: {error}") from error
     finally:
         database.close()
 

@@ -1,10 +1,23 @@
-"""Ollama boundary for one-call conversation and post-session assessment."""
+"""Provider-aware conversation boundary and local post-session assessment."""
 
 import json
+import re
 import time
 from typing import Any
 
+import httpx
 import ollama
+from groq import (
+    APIConnectionError,
+    APIStatusError,
+    APITimeoutError,
+    AuthenticationError,
+    BadRequestError,
+    Groq,
+    NotFoundError,
+    PermissionDeniedError,
+    RateLimitError,
+)
 from pydantic import ValidationError
 
 from lingua.assessment import validate_batch
@@ -23,56 +36,120 @@ from lingua.prompts import ASSESSMENT_SYSTEM_PROMPT, character_system_prompt, pa
 
 
 class InferenceError(RuntimeError):
-    """Bounded local inference or validation failure."""
+    """Bounded provider inference or validation failure."""
+
+
+class ConversationValidationError(ValueError):
+    """Plain conversational output violates the control-marker protocol."""
+
+
+def parse_conversation_response(content: str | None) -> ConversationOutput:
+    """Parse spoken text and an optional exact trailing ``/end`` marker."""
+    if not content or not content.strip():
+        raise ConversationValidationError("conversation response is empty")
+    normalized = content.rstrip()
+    marker_matches = list(re.finditer(r"(?<!\S)/end(?!\S)", normalized))
+    if len(marker_matches) > 1:
+        raise ConversationValidationError("conversation response has duplicate /end markers")
+    requested_termination = bool(marker_matches)
+    if marker_matches:
+        marker = marker_matches[0]
+        if marker.end() != len(normalized):
+            raise ConversationValidationError("/end must be the final token")
+        spoken = normalized[: marker.start()].rstrip()
+        if not spoken:
+            raise ConversationValidationError("conversation response cannot contain only /end")
+        if "?" in spoken:
+            raise ConversationValidationError("final conversation response cannot ask a question")
+    else:
+        if "/end" in normalized:
+            raise ConversationValidationError("conversation response has malformed /end marker")
+        spoken = normalized
+    return ConversationOutput(
+        tutor_response=spoken,
+        requested_termination=requested_termination,
+    )
 
 
 class LocalLLMClient:
-    """Run independent local conversation and assessment responsibilities."""
+    """Run provider-selected conversation and local assessment responsibilities."""
 
     def __init__(self, settings: Settings, taxonomy: dict[str, SkillDefinition]) -> None:
         """Create clients with separate timeouts."""
         self.settings = settings
         self.taxonomy = taxonomy
-        self.conversation_client = ollama.Client(
+        self.ollama_conversation_client = ollama.Client(
             host=settings.ollama_host, timeout=settings.conversation_timeout_seconds
+        )
+        self.groq_client = (
+            Groq(
+                api_key=settings.groq_api_key.get_secret_value(),
+                timeout=settings.conversation_timeout_seconds,
+            )
+            if settings.groq_api_key
+            else None
         )
         self.assessment_client = ollama.Client(
             host=settings.ollama_host, timeout=settings.assessment_timeout_seconds
         )
         self.last_conversation_attempts = 0
-        self.last_conversation_usage: list[dict[str, int | float]] = []
+        self.last_conversation_usage: list[dict[str, int | float | str | bool]] = []
+        self.last_conversation_marker = False
+        self.last_validation_failures = 0
+        self.last_premature_termination_prevented = False
 
-    def converse(self, session: LearnerSession, scenario: ScenarioDefinition) -> ConversationOutput:
+    def converse(
+        self,
+        session: LearnerSession,
+        scenario: ScenarioDefinition,
+        corrective_guidance: str | None = None,
+    ) -> ConversationOutput:
         """Generate one validated tutor response with bounded exceptional retries."""
-        prompt = self._conversation_prompt(session, scenario)
+        messages = self._conversation_messages(session, scenario, corrective_guidance)
         self.last_conversation_usage = []
+        self.last_validation_failures = 0
         last_error: Exception | None = None
         for attempt in range(self.settings.conversation_retries + 1):
             response: Any = None
             try:
                 with measured("conversation", session.timings_ms):
-                    response = self.conversation_client.chat(
-                        model=self.settings.conversation_model,
-                        messages=[
-                            {"role": "system", "content": character_system_prompt(scenario)},
-                            {"role": "user", "content": prompt},
-                        ],
-                        format=ConversationOutput.model_json_schema(),
-                        think=self.settings.conversation_thinking,
-                        options={
-                            "temperature": self.settings.conversation_temperature,
-                            "num_ctx": self.settings.conversation_context_length,
-                        },
-                    )
-                result = ConversationOutput.model_validate_json(response.message.content)
+                    response = self._conversation_request(messages)
+                result = parse_conversation_response(self._conversation_content(response))
                 self.last_conversation_attempts = attempt + 1
-                self.last_conversation_usage.append(self._metadata(response))
+                self.last_conversation_marker = result.requested_termination
+                self.last_conversation_usage.append(self._conversation_metadata(response))
                 return result
-            except (ollama.ResponseError, ValidationError, ValueError) as error:
+            except ConversationValidationError as error:
                 last_error = error
-                self.last_conversation_usage.append(self._metadata(response))
-                prompt += f"\nPrevious output invalid: {error}. Return only valid JSON."
-        raise InferenceError(f"conversation failed after {attempt + 1} attempts: {last_error}")
+                self.last_validation_failures += 1
+                self.last_conversation_usage.append(self._conversation_metadata(response))
+                messages[0]["content"] += (
+                    f"\n\nCorrection for this response: {error}. Return only valid spoken dialogue."
+                )
+            except ollama.ResponseError as error:
+                if getattr(error, "status_code", None) == 404:
+                    message = f"Ollama conversation model unavailable: {error}"
+                    raise InferenceError(message) from error
+                last_error = error
+                self.last_conversation_usage.append(self._conversation_metadata(response))
+            except (ConnectionError, httpx.HTTPError) as error:
+                last_error = error
+                self.last_conversation_usage.append(self._conversation_metadata(response))
+            except (
+                AuthenticationError,
+                PermissionDeniedError,
+                BadRequestError,
+                NotFoundError,
+            ) as error:
+                raise InferenceError(self._provider_error(error)) from error
+            except (APIConnectionError, APITimeoutError, RateLimitError, APIStatusError) as error:
+                last_error = error
+                self.last_conversation_usage.append(self._conversation_metadata(response))
+        self.last_conversation_attempts = attempt + 1
+        raise InferenceError(
+            f"{self.settings.conversation_provider} conversation failed after "
+            f"{attempt + 1} attempts: {self._provider_error(last_error)}"
+        )
 
     def assess_batch(
         self, session: LearnerSession, scenario: ScenarioDefinition, turns: list[LearnerTurn]
@@ -139,16 +216,46 @@ class LocalLLMClient:
         return schema
 
     def check_model(self) -> dict[str, object]:
-        """Verify both configured model identifiers are available."""
-        names = {model.model for model in self.conversation_client.list().models}
-        required = {self.settings.conversation_model, self.settings.assessment_model}
-        if missing := required - names:
-            raise InferenceError(f"models unavailable: {sorted(missing)}")
-        return {"models": sorted(required), "available_models": sorted(names)}
+        """Verify selected conversation provider and local assessment model."""
+        try:
+            local_names = {model.model for model in self.assessment_client.list().models}
+        except (ConnectionError, httpx.HTTPError, ollama.ResponseError) as error:
+            raise InferenceError(
+                "Ollama is unavailable; start Ollama and verify LINGUA_OLLAMA_HOST"
+            ) from error
+        local_required = {self.settings.assessment_model}
+        if self.settings.conversation_provider == "ollama":
+            local_required.add(self.settings.conversation_model)
+        if missing := local_required - local_names:
+            raise InferenceError(f"Ollama models unavailable: {sorted(missing)}")
+        if self.settings.conversation_provider == "groq":
+            client = self._require_groq_client()
+            try:
+                client.models.retrieve(self.settings.conversation_model)
+            except (
+                AuthenticationError,
+                PermissionDeniedError,
+                BadRequestError,
+                NotFoundError,
+                APIStatusError,
+            ) as error:
+                raise InferenceError(self._provider_error(error)) from error
+            except (APIConnectionError, APITimeoutError) as error:
+                raise InferenceError(self._provider_error(error)) from error
+        return {
+            "conversation_provider": self.settings.conversation_provider,
+            "conversation_model": self.settings.conversation_model,
+            "assessment_model": self.settings.assessment_model,
+            "local_models": sorted(local_required),
+        }
 
-    def _conversation_prompt(self, session: LearnerSession, scenario: ScenarioDefinition) -> str:
-        # Sessions are capped at 15 learner turns, so full history safely preserves learner facts.
-        history = session.messages
+    def _conversation_messages(
+        self,
+        session: LearnerSession,
+        scenario: ScenarioDefinition,
+        corrective_guidance: str | None,
+    ) -> list[dict[str, str]]:
+        """Build trusted guidance plus bounded native assistant/user history."""
         pacing = pacing_guidance(
             turns=len(session.state.learner_turns),
             minimum=self.settings.minimum_turns_for_natural_conclusion,
@@ -157,23 +264,93 @@ class LocalLLMClient:
         )
         focus = (
             "Create natural opportunities for these learner priorities without turning the "
-            f"conversation into a grammar exercise: {session.personalized_focus}."
+            f"conversation into a grammar exercise: {', '.join(session.personalized_focus)}."
             if session.personalized_focus
-            else "No established learner weakness; use scenario targets for exploratory practice."
+            else "No personalized skill priority is available."
         )
-        return (
-            f"Scenario: {json.dumps(scenario.model_dump(mode='json'))}\n"
-            f"Level: {session.level.value}\n"
+        dynamic = (
+            f"\n# Current session guidance\n\n"
+            f"Proficiency level: {session.level.value}\n"
             f"Level guidance: {scenario.level_guidance[session.level]}\n"
-            f"Learning goal: {session.learning_goal}\n"
-            f"Personalized guidance: {focus}\n"
+            f"Personalized skill priorities: {focus}\n"
             f"Learner turns: {len(session.state.learner_turns)}\n"
             f"Pacing: {pacing}\n"
-            f"Ordinary minimum: {self.settings.minimum_turns_for_natural_conclusion}; target: "
-            f"{self.settings.target_learner_turns}; maximum: "
-            f"{self.settings.maximum_learner_turns}. Never reveal these values.\nRecent history: "
-            f"{json.dumps([message.model_dump() for message in history])}"
+            f"Conclusion guidance: {scenario.conclusion_guidance}\n"
         )
+        if corrective_guidance:
+            dynamic += f"Current-turn correction: {corrective_guidance}\n"
+        system = character_system_prompt(scenario) + dynamic
+        role_map = {"tutor": "assistant", "learner": "user"}
+        history = [
+            {"role": role_map[message.role], "content": message.content}
+            for message in session.messages
+        ]
+        return [{"role": "system", "content": system}, *history]
+
+    def _conversation_request(self, messages: list[dict[str, str]]) -> Any:
+        """Call selected provider without silently falling back."""
+        if self.settings.conversation_provider == "groq":
+            client = self._require_groq_client()
+            return client.chat.completions.create(
+                model=self.settings.conversation_model,
+                messages=messages,  # type: ignore[arg-type]
+                temperature=self.settings.conversation_temperature,
+                reasoning_effort=self.settings.conversation_reasoning_effort,
+                include_reasoning=False,
+                stream=False,
+            )
+        return self.ollama_conversation_client.chat(
+            model=self.settings.conversation_model,
+            messages=messages,
+            think=self.settings.conversation_thinking,
+            options={
+                "temperature": self.settings.conversation_temperature,
+                "num_ctx": self.settings.conversation_context_length,
+            },
+        )
+
+    def _require_groq_client(self) -> Groq:
+        if self.groq_client is None:
+            raise InferenceError("GROQ_API_KEY is required when LINGUA_CONVERSATION_PROVIDER=groq")
+        return self.groq_client
+
+    def _conversation_content(self, response: Any) -> str | None:
+        if self.settings.conversation_provider == "groq":
+            return response.choices[0].message.content
+        return response.message.content
+
+    def _conversation_metadata(self, response: Any) -> dict[str, int | float | str | bool]:
+        metadata: dict[str, int | float | str | bool] = {
+            "provider": self.settings.conversation_provider,
+            "model": self.settings.conversation_model,
+            "prompt_tokens": 0,
+            "generated_tokens": 0,
+            "provider_inference_ms": 0.0,
+        }
+        if response is None:
+            return metadata
+        if self.settings.conversation_provider == "groq":
+            usage = getattr(response, "usage", None)
+            if usage:
+                metadata["prompt_tokens"] = getattr(usage, "prompt_tokens", 0) or 0
+                metadata["generated_tokens"] = getattr(usage, "completion_tokens", 0) or 0
+            return metadata
+        metadata.update(self._metadata(response))
+        return metadata
+
+    @staticmethod
+    def _provider_error(error: Exception | None) -> str:
+        if error is None:
+            return "unknown provider error"
+        if isinstance(error, AuthenticationError):
+            return "Groq authentication failed; verify GROQ_API_KEY"
+        if isinstance(error, RateLimitError):
+            return "Groq rate limit exceeded"
+        if isinstance(error, APITimeoutError):
+            return "Groq request timed out"
+        if isinstance(error, APIConnectionError):
+            return "Groq service could not be reached"
+        return str(error)
 
     def _assessment_prompt(self, scenario: ScenarioDefinition, turns: list[LearnerTurn]) -> str:
         skills = [skill.model_dump() for skill in self.taxonomy.values()]

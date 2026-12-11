@@ -1,4 +1,4 @@
-"""Run representative local scenario conversations and retain transcripts."""
+"""Run bounded hybrid scenario conversations and retain sanitized metrics."""
 
 import json
 from pathlib import Path
@@ -80,6 +80,7 @@ def main() -> None:
     all_latencies: list[float] = []
     results: list[dict[str, object]] = []
     prompt_tokens = generated_tokens = assessment_ms = 0
+    validation_failures = premature_attempts = prevented_terminations = 0
     for scenario_id, level, learner_responses in CASES:
         session = service.start_session(
             "evaluation", "not specified", level, "evaluation", scenario_id
@@ -95,6 +96,10 @@ def main() -> None:
             latency = (perf_counter() - started) * 1000
             all_latencies.append(latency)
             calls += service.llm.last_conversation_attempts
+            validation_failures += service.llm.last_validation_failures
+            if service.llm.last_premature_termination_prevented:
+                premature_attempts += 1
+                prevented_terminations += 1
             for usage in service.llm.last_conversation_usage:
                 prompt_tokens += int(usage["prompt_tokens"])
                 generated_tokens += int(usage["generated_tokens"])
@@ -124,8 +129,10 @@ def main() -> None:
             }
         )
     output = {
-        "model": service.settings.conversation_model,
-        "baseline_mean_turn_latency_ms": 10319.0,
+        "conversation_provider": service.settings.conversation_provider,
+        "conversation_model": service.settings.conversation_model,
+        "assessment_provider": "ollama",
+        "assessment_model": service.settings.assessment_model,
         "conversation_latency_ms": {
             "mean": mean(all_latencies),
             "median": median(all_latencies),
@@ -135,15 +142,20 @@ def main() -> None:
         "conversation_inference_calls": sum(
             int(item["conversation_inference_calls"]) for item in results
         ),
+        "validation_failures": validation_failures,
+        "premature_termination_attempts": premature_attempts,
+        "premature_terminations_prevented": prevented_terminations,
         "post_session_assessment_duration_ms": assessment_ms,
         "usage": {"prompt_tokens": prompt_tokens, "generated_tokens": generated_tokens},
         "scenarios": results,
         "manual_review_required": [
-            "Leading-response quality and fact consistency require transcript inspection.",
-            "No question-mark-only scoring is used.",
+            "Natural conclusion quality, level fit, repeated questions, and factual consistency "
+            "require human transcript review.",
+            "Question marks are not treated as a complete intent classifier.",
+            "This evaluation does not measure learning effectiveness.",
         ],
     }
-    target = Path("evaluation_results/conversations_qwen3_8b_scenario_refinement.json")
+    target = Path("evaluation_results/phase3_hybrid_conversation_evaluation.json")
     target.write_text(json.dumps(output, indent=2), encoding="utf-8")
     print(json.dumps(output, indent=2))
 

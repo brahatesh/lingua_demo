@@ -130,11 +130,10 @@ class LearnerTurn(StrictModel):
 
 
 class ConversationOutput(StrictModel):
-    """Minimal real-time structured tutor output."""
+    """Validated internal representation of plain conversational text."""
 
-    on_topic: bool
-    conversation_complete: bool
     tutor_response: str = Field(min_length=1)
+    requested_termination: bool = False
 
 
 class GeneratedObservation(StrictModel):
@@ -270,6 +269,7 @@ class ConversationState(StrictModel):
     scenario_id: str
     level: InstructionalLevel
     learner_turns: list[LearnerTurn] = Field(default_factory=list)
+    # Retained only so previously serialized sessions can still be loaded.
     consecutive_off_topic: int = Field(default=0, ge=0)
     completed: bool = False
     termination_reason: TerminationReason | None = None

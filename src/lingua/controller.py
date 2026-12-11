@@ -17,15 +17,12 @@ class ConversationController:
         self.settings = settings
 
     def apply_output(self, session: LearnerSession, output: ConversationOutput) -> bool:
-        """Apply topic and conclusion signals; return whether response must be final."""
+        """Apply conclusion signals; return whether response must be final."""
         state = session.state
-        state.consecutive_off_topic = 0 if output.on_topic else state.consecutive_off_topic + 1
         turns = len(state.learner_turns)
         if turns >= self.settings.maximum_learner_turns:
             self.complete(session, TerminationReason.MAXIMUM_TURNS)
-        elif state.consecutive_off_topic >= self.settings.maximum_consecutive_off_topic:
-            self.complete(session, TerminationReason.OFF_TOPIC_LIMIT)
-        elif output.conversation_complete and (
+        elif output.requested_termination and (
             turns >= self.settings.minimum_turns_for_natural_conclusion
             or state.scenario_id in self.TRANSACTIONAL_SCENARIOS
         ):
@@ -67,5 +64,16 @@ class ConversationController:
             r"^(?:thanks|thank you),? (?:goodbye|bye|see you)[.!]*$",
             r"^(?:nice|good) (?:meeting|talking to) you[.!]*$",
             r"^(?:i(?:'ve| have) got to go|i must go)[.!]*$",
+        )
+        return any(re.search(pattern, normalized) for pattern in patterns)
+
+    @staticmethod
+    def response_is_farewell(response: str) -> bool:
+        """Identify clear farewell language for premature-marker recovery."""
+        normalized = " ".join(response.casefold().strip().split())
+        patterns = (
+            r"\b(?:goodbye|bye-bye|see you(?: later| around)?)\b",
+            r"\b(?:nice|lovely|good) (?:meeting|talking|chatting)(?: with| to)? you\b",
+            r"\bhave a (?:good|great|lovely|nice) (?:day|evening|weekend|journey)\b",
         )
         return any(re.search(pattern, normalized) for pattern in patterns)

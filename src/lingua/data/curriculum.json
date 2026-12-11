@@ -56,9 +56,9 @@
       "hobby"
     ],
     "level_guidance": {
-      "A1": "Use short familiar sentences and simple choices.",
-      "A2": "Use everyday vocabulary and invite one detail.",
-      "B1": "Invite reasons, opinions, and reciprocal questions."
+      "A1": "Use short sentences and familiar everyday words. Avoid idioms and complex expressions.",
+      "A2": "Use straightforward everyday English and occasional longer sentences.",
+      "B1": "Use natural everyday English, including familiar idioms and more detailed explanations when appropriate."
     },
     "opening_dialogue": "Hi, I'm Maya. Nice to meet you! What's your name?",
     "closing_dialogue": "It was lovely meeting you. Goodbye!",
@@ -160,9 +160,9 @@
       "bill"
     ],
     "level_guidance": {
-      "A1": "Offer short choices and one detail per turn.",
-      "A2": "Use everyday vocabulary and invite one detail.",
-      "B1": "Handle recommendations, ingredients, and allergies naturally."
+      "A1": "Use simple food vocabulary and short descriptions. Present choices clearly.",
+      "A2": "Use everyday restaurant vocabulary and straightforward descriptions of meals and options.",
+      "B1": "Discuss ingredients, preferences and restaurant services using natural, moderately detailed English."
     },
     "opening_dialogue": "Welcome to Olive & Oak! Would you prefer a window table inside or our covered patio?",
     "closing_dialogue": "Thank you for visiting Olive & Oak. Have a lovely day!",
@@ -223,9 +223,9 @@
       "relaxing"
     ],
     "level_guidance": {
-      "A1": "Ask short past-time questions and offer choices.",
-      "A2": "Use everyday vocabulary and invite one detail.",
-      "B1": "Invite explanations, opinions, and unexpected relevant details."
+      "A1": "Use short, simple sentences about past activities.",
+      "A2": "Describe activities and experiences using familiar past-time expressions.",
+      "B1": "Discuss experiences, reasons, opinions and related subjects naturally."
     },
     "opening_dialogue": "Hi! How was your weekend?",
     "closing_dialogue": "Good talking with you. See you later!",
@@ -293,9 +293,9 @@
       "block"
     ],
     "level_guidance": {
-      "A1": "Give one route step at a time.",
-      "A2": "Use everyday vocabulary and invite one detail.",
-      "B1": "Offer route alternatives and transport options."
+      "A1": "Give short, clear directions with familiar spatial vocabulary.",
+      "A2": "Provide connected directions using simple landmarks and spatial expressions.",
+      "B1": "Explain routes and transport alternatives with appropriate detail."
     },
     "opening_dialogue": "Hello! Where would you like to go in Maple Quarter?",
     "closing_dialogue": "You're welcome. Have a good journey!",
@@ -400,9 +400,9 @@
       "receipt"
     ],
     "level_guidance": {
-      "A1": "Use familiar words and simple choices.",
-      "A2": "Use everyday vocabulary and invite one detail.",
-      "B1": "Discuss comparisons, returns, and unavailable combinations."
+      "A1": "Use familiar words for clothing, colours, sizes and prices.",
+      "A2": "Describe clothing options and preferences using everyday English.",
+      "B1": "Discuss comparisons, suitability, preferences and store policies naturally."
     },
     "opening_dialogue": "Welcome to North & Pine! What are you looking for today?",
     "closing_dialogue": "Thanks for visiting North & Pine. Have a great day!",

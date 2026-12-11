@@ -1,6 +1,9 @@
 """Tests for single-call conversation and delayed batch assessment."""
 
+import pytest
+
 from lingua.config import Settings
+from lingua.llm import InferenceError
 from lingua.models import AssessmentBatchResult, ConversationOutput, SkillObservation
 from lingua.service import TutorService
 
@@ -13,14 +16,20 @@ class FakeLLM:
         self.assessment_calls = 0
         self.fail_second_batch = False
         self.output_complete = False
-        self.on_topic = True
+        self.responses: list[ConversationOutput] = []
 
-    def converse(self, session: object, scenario: object) -> ConversationOutput:
+    def converse(
+        self,
+        session: object,
+        scenario: object,
+        corrective_guidance: str | None = None,
+    ) -> ConversationOutput:
         self.conversation_calls += 1
+        if self.responses:
+            return self.responses.pop(0)
         return ConversationOutput(
-            on_topic=self.on_topic,
-            conversation_complete=self.output_complete,
             tutor_response="That sounds good. What happened next?",
+            requested_termination=self.output_complete,
         )
 
     def assess_batch(
@@ -114,9 +123,8 @@ def test_contextual_farewell_uses_character_closing_without_inference() -> None:
 def test_controller_final_state_beats_premature_model_conclusion() -> None:
     fake = FakeLLM()
     fake.output_complete = True
-    fake.on_topic = False
     service = TutorService(
-        Settings(minimum_turns_for_natural_conclusion=5, maximum_consecutive_off_topic=1),
+        Settings(minimum_turns_for_natural_conclusion=5),
         fake,  # type: ignore[arg-type]
     )
     session = service.start_session("id", "Spanish", "A2", "travel", "restaurant")
@@ -127,9 +135,15 @@ def test_controller_final_state_beats_premature_model_conclusion() -> None:
     assert "keep talking" not in reply
 
 
-def test_social_premature_conclusion_uses_natural_fallback() -> None:
+def test_social_premature_farewell_uses_corrective_inference() -> None:
     fake = FakeLLM()
-    fake.output_complete = True
+    fake.responses = [
+        ConversationOutput(
+            tutor_response="It was nice chatting with you. Goodbye!",
+            requested_termination=True,
+        ),
+        ConversationOutput(tutor_response="Bristol is lively. What is your city like?"),
+    ]
     service = TutorService(llm=fake)  # type: ignore[arg-type]
     session = service.start_session("id", "Spanish", "A2", "social", "introductions")
     service.opening_message(session)
@@ -137,9 +151,52 @@ def test_social_premature_conclusion_uses_natural_fallback() -> None:
     reply = service.process_turn(session, "I am Ana.")
 
     assert not session.state.completed
-    assert "practice" not in reply.casefold()
-    assert "milestone" not in reply.casefold()
-    assert reply == "It's been nice meeting you. I'm from Bristol, by the way."
+    assert fake.conversation_calls == 2
+    assert reply == "Bristol is lively. What is your city like?"
+    assert session.messages[-1].content == reply
+
+
+def test_premature_marker_on_valid_continuation_is_stripped_without_retry() -> None:
+    fake = FakeLLM()
+    fake.responses = [
+        ConversationOutput(
+            tutor_response="Bristol has a lively arts scene.",
+            requested_termination=True,
+        )
+    ]
+    service = TutorService(llm=fake)  # type: ignore[arg-type]
+    session = service.start_session("id", "Spanish", "A2", "social", "introductions")
+    service.opening_message(session)
+
+    reply = service.process_turn(session, "I am Ana.")
+
+    assert fake.conversation_calls == 1
+    assert not session.state.completed
+    assert reply == "Bristol has a lively arts scene."
+    assert "/end" not in session.messages[-1].content
+
+
+def test_failed_premature_correction_rolls_back_learner_turn() -> None:
+    fake = FakeLLM()
+    fake.responses = [
+        ConversationOutput(
+            tutor_response="It was nice chatting with you. Goodbye!",
+            requested_termination=True,
+        ),
+        ConversationOutput(
+            tutor_response="Have a lovely day!",
+            requested_termination=True,
+        ),
+    ]
+    service = TutorService(llm=fake)  # type: ignore[arg-type]
+    session = service.start_session("id", "Spanish", "A2", "social", "introductions")
+    opening = service.opening_message(session)
+
+    with pytest.raises(InferenceError, match="still ends prematurely"):
+        service.process_turn(session, "I am Ana.")
+
+    assert session.state.learner_turns == []
+    assert [message.content for message in session.messages] == [opening]
 
 
 def test_maximum_turn_uses_character_closing_without_question() -> None:

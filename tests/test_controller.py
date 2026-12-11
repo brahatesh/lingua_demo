@@ -26,10 +26,8 @@ def make_session(turns: int = 0) -> LearnerSession:
     return session
 
 
-def output(on_topic: bool = True, complete: bool = False) -> ConversationOutput:
-    return ConversationOutput(
-        on_topic=on_topic, conversation_complete=complete, tutor_response="Please continue."
-    )
+def output(complete: bool = False) -> ConversationOutput:
+    return ConversationOutput(tutor_response="Please continue.", requested_termination=complete)
 
 
 def test_premature_conclusion_is_not_accepted() -> None:
@@ -47,12 +45,12 @@ def test_transactional_conclusion_can_finish_before_minimum() -> None:
     assert session.state.termination_reason == "natural_conclusion"
 
 
-def test_natural_maximum_and_off_topic_boundaries() -> None:
+def test_natural_and_maximum_boundaries_ignore_obsolete_off_topic_state() -> None:
     controller = ConversationController(
         Settings(
+            minimum_turns_for_natural_conclusion=5,
             target_learner_turns=6,
             maximum_learner_turns=6,
-            maximum_consecutive_off_topic=2,
         )
     )
     natural = make_session(5)
@@ -63,10 +61,9 @@ def test_natural_maximum_and_off_topic_boundaries() -> None:
     controller.apply_output(maximum, output())
     assert maximum.state.termination_reason == "maximum_turns"
 
-    off_topic = make_session(2)
-    controller.apply_output(off_topic, output(on_topic=False))
-    controller.apply_output(off_topic, output(on_topic=False))
-    assert off_topic.state.termination_reason == "off_topic_limit"
+    historical = make_session(2)
+    historical.state.consecutive_off_topic = 99
+    assert not controller.apply_output(historical, output())
 
 
 def test_explicit_termination_is_immediate() -> None:

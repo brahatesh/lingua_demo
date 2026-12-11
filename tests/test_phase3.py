@@ -15,7 +15,7 @@ from lingua.config import Settings
 from lingua.content import load_goal_relevance, load_lessons, load_taxonomy
 from lingua.database import LearnerDatabase
 from lingua.evidence import aggregate_evidence, observation_key
-from lingua.llm import LocalLLMClient
+from lingua.llm import InferenceError, LocalLLMClient
 from lingua.models import (
     ActivityType,
     AssessmentBatchResult,
@@ -366,13 +366,9 @@ def test_application_text_fallback_replay_boundaries_and_persistence(tmp_path, m
 
     calls = {"conversation": 0, "assessment": 0}
 
-    def converse(self, session, scenario):
+    def converse(self, session, scenario, corrective_guidance=None):
         calls["conversation"] += 1
-        return ConversationOutput(
-            on_topic=True,
-            conversation_complete=False,
-            tutor_response="What would you like to order?",
-        )
+        return ConversationOutput(tutor_response="What would you like to order?")
 
     def assess(self, session, scenario, turns):
         calls["assessment"] += 1
@@ -415,6 +411,30 @@ def test_application_text_fallback_replay_boundaries_and_persistence(tmp_path, m
     restarted_state = BrowserState()
     restarted.select_learner(restarted_state, learner.learner_id)
     assert restarted.dashboard(restarted_state)["summary"]["completed_conversations"] == 1
+
+
+def test_application_provider_failure_restores_turn_and_busy_state(tmp_path, monkeypatch):
+    settings = Settings(database_path=str(tmp_path / "failure.db"))
+    controller = ApplicationController(
+        settings,
+        synthesizer=SpeechSynthesizer(settings, SynthesisBackend()),
+    )
+    state = BrowserState()
+    controller.create_learner(state, "Ana", "Spanish", "A2", LearningGoal.TRAVEL.value)
+    controller.start_conversation(state, "restaurant")
+
+    def fail(self, session, scenario, corrective_guidance=None):
+        raise InferenceError("provider unavailable")
+
+    monkeypatch.setattr(LocalLLMClient, "converse", fail)
+
+    with pytest.raises(InferenceError, match="provider unavailable"):
+        controller.submit_text(state, "A table, please")
+
+    assert not state.busy
+    assert state.session is not None
+    assert state.session.state.learner_turns == []
+    assert len(state.session.messages) == 1
 
 
 def test_gradio_application_builds():

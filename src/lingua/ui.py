@@ -602,6 +602,17 @@ def build_app(controller: ApplicationController | None = None):
         )
         for item in initial_profiles
     ]
+    if app_controller.settings.conversation_provider == "groq":
+        privacy_notice = (
+            "**Privacy:** Conversation text, proficiency guidance, and compact skill priorities "
+            "are sent to Groq. Microphone audio, assessment, speech synthesis, and learner "
+            "records stay local. Raw recordings are not retained."
+        )
+    else:
+        privacy_notice = (
+            "Microphone audio, conversation inference, assessment, speech synthesis, and learner "
+            "records stay local. Raw recordings are not retained."
+        )
     with gr.Blocks(title="Lingua", analytics_enabled=False, delete_cache=(3600, 3600)) as demo:
         browser_state = gr.State(
             value=lambda: BrowserState(), delete_callback=app_controller.close_state
@@ -629,7 +640,7 @@ def build_app(controller: ApplicationController | None = None):
             elem_id="voice-config",
             elem_classes="hidden-transport",
         )
-        gr.Markdown("# Lingua\nNatural local English conversation.", elem_classes="hero")
+        gr.Markdown("# Lingua\nNatural adaptive English conversation.", elem_classes="hero")
         active_learner = gr.Markdown("**Active learner:** Select or create a profile.")
         with gr.Tabs():
             with gr.Tab("Learn"):
@@ -641,7 +652,8 @@ def build_app(controller: ApplicationController | None = None):
                         )
                         scenario_details = gr.Markdown(_scenario_text(scenarios[0]))
                         gr.Markdown(
-                            "Microphone activates only after **Start Conversation**. Audio stays local and raw recordings are not retained."
+                            "Microphone activates only after **Start Conversation**.\n\n"
+                            + privacy_notice
                         )
                     with gr.Column(scale=2):
                         gr.HTML(VOICE_HTML)

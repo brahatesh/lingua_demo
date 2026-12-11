@@ -9,6 +9,7 @@ description = "Local adaptive English conversation tutor"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "groq==1.7.0",
     "ollama==0.6.5",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
@@ -53,6 +54,8 @@ ignore = ["D203", "D213"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D"]
+# Preserve manually authored prompt text verbatim; source-string wrapping would alter content.
+"src/lingua/prompts.py" = ["E501"]
 # Embedded CSS/JavaScript and nested Gradio layout contexts are kept readable in their native form.
 "src/lingua/ui.py" = ["E501", "SIM117"]
 

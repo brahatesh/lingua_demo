@@ -130,24 +130,44 @@ class TutorService:
             return reply
         try:
             output = self.llm.converse(session, self._scenario(session))
+            turn_attempts = getattr(self.llm, "last_conversation_attempts", 1)
+            turn_usage = list(getattr(self.llm, "last_conversation_usage", []))
+            validation_failures = getattr(self.llm, "last_validation_failures", 0)
+            premature = (
+                output.requested_termination
+                and len(session.state.learner_turns)
+                < self.settings.minimum_turns_for_natural_conclusion
+                and session.state.scenario_id not in self.controller.TRANSACTIONAL_SCENARIOS
+            )
+            if premature and self.controller.response_is_farewell(output.tutor_response):
+                output = self.llm.converse(
+                    session,
+                    self._scenario(session),
+                    corrective_guidance=(
+                        "The conversation cannot end yet. Continue from the latest learner "
+                        "message without a farewell or /end marker."
+                    ),
+                )
+                turn_attempts += getattr(self.llm, "last_conversation_attempts", 1)
+                turn_usage.extend(getattr(self.llm, "last_conversation_usage", []))
+                validation_failures += getattr(self.llm, "last_validation_failures", 0)
+                if output.requested_termination or self.controller.response_is_farewell(
+                    output.tutor_response
+                ):
+                    raise InferenceError("corrective conversation response still ends prematurely")
+            elif premature:
+                output = output.model_copy(update={"requested_termination": False})
+            self.llm.last_conversation_attempts = turn_attempts
+            self.llm.last_conversation_usage = turn_usage
+            self.llm.last_premature_termination_prevented = premature
         except InferenceError:
             # No model output exists, so restore the pre-turn state for a safe retry.
             session.messages.pop()
             session.state.learner_turns.pop()
             raise
-        premature = (
-            output.conversation_complete
-            and len(session.state.learner_turns)
-            < self.settings.minimum_turns_for_natural_conclusion
-            and session.state.scenario_id not in self.controller.TRANSACTIONAL_SCENARIOS
-        )
         final = self.controller.apply_output(session, output)
-        if final and not output.conversation_complete:
+        if final and (not output.requested_termination or "?" in output.tutor_response):
             reply = self._boundary_closing(session)
-        elif final:
-            reply = output.tutor_response
-        elif premature:
-            reply = self._continuation_fallback(session)
         else:
             reply = output.tutor_response
         session.messages.append(Message(role="tutor", content=reply))
@@ -155,7 +175,12 @@ class TutorService:
             "conversation_turn",
             scenario_id=session.state.scenario_id,
             turn_id=turn.turn_id,
-            on_topic=output.on_topic,
+            provider=self.settings.conversation_provider,
+            model=self.settings.conversation_model,
+            attempts=getattr(self.llm, "last_conversation_attempts", 1),
+            termination_marker=output.requested_termination,
+            controller_approved_termination=session.state.completed,
+            validation_failures=validation_failures,
             completed=session.state.completed,
         )
         return reply
@@ -267,10 +292,3 @@ class TutorService:
     def _boundary_closing(self, session: LearnerSession) -> str:
         """Return authored in-character closure for deterministic boundaries."""
         return self._scenario(session).closing_dialogue
-
-    def _continuation_fallback(self, session: LearnerSession) -> str:
-        """Continue naturally when a social scenario closes implausibly early."""
-        return {
-            "introductions": "It's been nice meeting you. I'm from Bristol, by the way.",
-            "weekend": "My weekend was quite busy too. I visited a lakeside market on Saturday.",
-        }.get(session.state.scenario_id, self._scenario(session).closing_dialogue)

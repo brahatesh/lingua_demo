@@ -1,6 +1,8 @@
 """Runtime settings loaded from environment variables."""
 
-from pydantic import Field, model_validator
+from typing import Literal
+
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,8 +12,10 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="LINGUA_", env_file=".env", extra="ignore")
 
     ollama_host: str = "http://127.0.0.1:11434"
-    conversation_model: str = "qwen3:8b"
+    conversation_provider: Literal["groq", "ollama"] = "groq"
+    conversation_model: str = ""
     conversation_temperature: float = Field(default=0.5, ge=0, le=2)
+    conversation_reasoning_effort: Literal["low", "medium", "high"] = "low"
     conversation_thinking: bool = False
     conversation_context_length: int = Field(default=4096, ge=1024)
     conversation_timeout_seconds: float = Field(default=120, gt=0)
@@ -23,10 +27,10 @@ class Settings(BaseSettings):
     assessment_timeout_seconds: float = Field(default=120, gt=0)
     assessment_retries: int = Field(default=2, ge=0, le=3)
     assessment_batch_size: int = Field(default=3, ge=1, le=10)
-    minimum_turns_for_natural_conclusion: int = Field(default=5, ge=1)
+    minimum_turns_for_natural_conclusion: int = Field(default=8, ge=1)
     target_learner_turns: int = Field(default=10, ge=2)
     maximum_learner_turns: int = Field(default=15, ge=3)
-    maximum_consecutive_off_topic: int = Field(default=3, ge=1)
+    groq_api_key: SecretStr | None = Field(default=None, validation_alias="GROQ_API_KEY")
     database_path: str = "lingua.db"
     mastery_window_size: int = Field(default=30, ge=1)
     mastery_minimum_evidence: int = Field(default=5, ge=1)
@@ -62,6 +66,11 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_relationships(self) -> "Settings":
         """Reject individually valid values that form unsafe calculations or limits."""
+        if not self.conversation_model.strip():
+            default_model = (
+                "openai/gpt-oss-120b" if self.conversation_provider == "groq" else "qwen3:8b"
+            )
+            object.__setattr__(self, "conversation_model", default_model)
         if self.mastery_needs_improvement_threshold >= self.mastery_proficient_threshold:
             raise ValueError("mastery thresholds must be strictly increasing")
         if self.mastery_minimum_evidence > self.mastery_window_size:
