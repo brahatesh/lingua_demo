@@ -8,8 +8,10 @@ from contextlib import suppress
 from pathlib import Path
 
 from fastapi import HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 
 from lingua.app import ApplicationController
+from lingua.llm import InferenceError
 from lingua.speech import SpeechError
 from lingua.voice import VoiceSessionManager, VoiceState
 
@@ -20,8 +22,17 @@ def install_voice_routes(
     """Install local voice endpoints before mounting the Gradio application."""
 
     def failure(error: Exception) -> HTTPException:
-        status = 409 if isinstance(error, ValueError) else 422
-        return HTTPException(status_code=status, detail=str(error))
+        if isinstance(error, ValueError):
+            status = 409
+        elif isinstance(error, InferenceError):
+            status = 503
+        else:
+            status = 422
+
+        return HTTPException(
+            status_code=status,
+            detail=str(error),
+        )
 
     @app.post("/api/voice/start")
     async def start_voice(request: Request):
@@ -30,7 +41,11 @@ def install_voice_routes(
         lifecycle = manager.start(browser_id)
         try:
             state = controller.state_for(browser_id)
-            outcome = controller.start_conversation(state, str(data.get("scenario_id", "")))
+            outcome = await run_in_threadpool(
+                controller.start_conversation,
+                state,
+                str(data.get("scenario_id", "")),
+            )
             if not outcome.audio_path:
                 lifecycle.state = VoiceState.RECOVERABLE_ERROR
                 return _payload(lifecycle, outcome.tutor_response, None, "Tutor audio failed.")
@@ -59,7 +74,12 @@ def install_voice_routes(
                 path = Path(file.name)
                 file.write(await upload.read())
             state = controller.state_for(browser_id)
-            outcome = controller.submit_voice(state, str(path), defer_finalization=True)
+            outcome = await run_in_threadpool(
+                controller.submit_voice,
+                state,
+                str(path),
+                defer_finalization=True,
+            )
             lifecycle = manager.get(browser_id, session_id)
             if lifecycle.state != VoiceState.PROCESSING:
                 raise ValueError("Conversation ended while learner audio was processing.")
@@ -81,9 +101,17 @@ def install_voice_routes(
                 transcript=outcome.transcript,
                 timings=outcome.timings_ms,
             )
-        except (SpeechError, ValueError) as error:
+        except (
+            SpeechError,
+            InferenceError,
+            ValueError,
+        ) as error:
             with suppress(ValueError):
-                manager.fail_processing(browser_id, session_id)
+                manager.fail_processing(
+                    browser_id,
+                    session_id,
+                )
+
             raise failure(error) from error
         finally:
             if path:
@@ -96,8 +124,9 @@ def install_voice_routes(
         session_id = str(data.get("session_id", ""))
         event_id = str(data.get("event_id", ""))
         try:
-            manager.accept_turn(browser_id, session_id, event_id)
-            outcome = controller.submit_text(
+            manager.accept_turn(browser_id, session_id, event_id, is_audio=False)
+            outcome = await run_in_threadpool(
+                controller.submit_text,
                 controller.state_for(browser_id),
                 str(data.get("text", "")),
                 defer_finalization=True,
@@ -123,9 +152,17 @@ def install_voice_routes(
                 transcript=outcome.transcript,
                 timings=outcome.timings_ms,
             )
-        except (SpeechError, ValueError) as error:
+        except (
+            SpeechError,
+            InferenceError,
+            ValueError,
+        ) as error:
             with suppress(ValueError):
-                manager.fail_processing(browser_id, session_id)
+                manager.fail_processing(
+                    browser_id,
+                    session_id,
+                )
+
             raise failure(error) from error
 
     @app.post("/api/voice/playback-complete")
@@ -140,7 +177,10 @@ def install_voice_routes(
             if lifecycle.awaiting_final_playback:
                 lifecycle.state = VoiceState.ASSESSING
                 lifecycle.finalization_started = True
-                feedback = controller.finalize_completed(controller.state_for(browser_id))
+                feedback = await run_in_threadpool(
+                    controller.finalize_completed,
+                    controller.state_for(browser_id),
+                )
                 lifecycle.state = VoiceState.COMPLETED
                 return {
                     "session_id": session_id,
@@ -188,7 +228,10 @@ def install_voice_routes(
             lifecycle = manager.get(browser_id, session_id)
             if lifecycle.state != VoiceState.RECOVERABLE_ERROR:
                 raise ValueError("Audio retry is unavailable in the current voice state.")
-            audio_path = controller.replay_audio(controller.state_for(browser_id))
+            audio_path = await run_in_threadpool(
+                controller.replay_audio,
+                controller.state_for(browser_id),
+            )
             lifecycle.state = VoiceState.TUTOR_SPEAKING
             return _payload(lifecycle, "", audio_path)
         except (SpeechError, ValueError) as error:
@@ -201,7 +244,10 @@ def install_voice_routes(
         session_id = str(data.get("session_id", ""))
         try:
             lifecycle = manager.request_end(browser_id, session_id)
-            feedback = controller.end_conversation(controller.state_for(browser_id))
+            feedback = await run_in_threadpool(
+                controller.end_conversation,
+                controller.state_for(browser_id),
+            )
             lifecycle.state = VoiceState.COMPLETED
             return {
                 "session_id": session_id,

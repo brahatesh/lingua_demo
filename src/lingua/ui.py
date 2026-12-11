@@ -65,9 +65,10 @@ VOICE_JS = r"""
     start.dataset.bound='1';
     let stream=null,context=null,analyser=null,recorder=null,raf=null,sessionId=null;
     let interaction='idle',speaking=false,speechAt=0,silenceAt=0,onsetAt=0,chunks=[],pre=[],firstChunk=null,lastAudio=null,muted=false;
+    let sessionGeneration = 0;
     const labels={idle:'Ready to begin',connecting:'Connecting microphone…',tutor_speaking:'Tutor speaking',listening:'Listening',learner_speaking:'You are speaking',processing:'Preparing tutor response…',assessing:'Preparing feedback…',completed:'Conversation complete',recoverable_error:'Needs attention'};
     const value=(id)=>{const root=q(id);const input=root&&root.querySelector('input,textarea');return input?input.value:''};
-    const setState=(next,msg='')=>{interaction=next;stage.dataset.state=next;status.textContent=labels[next]||next;error.textContent=msg;text.disabled=!sessionId||['processing','assessing','completed'].includes(next);send.disabled=text.disabled;mute.disabled=!sessionId||next==='completed';end.disabled=!sessionId||next==='completed';recover.hidden=next!=='recoverable_error'||replay.hidden===false;if(['listening','learner_speaking'].includes(next)&&!muted)startRecorder();else stopRecorder(false)};
+    const setState=(next,msg='')=>{start.disabled = !['idle','completed'].includes(next);interaction=next;stage.dataset.state=next;status.textContent=labels[next]||next;error.textContent=msg;text.disabled=!sessionId||['processing','assessing','completed'].includes(next);send.disabled=text.disabled;mute.disabled=!sessionId||next==='completed';end.disabled=!sessionId||next==='completed';recover.hidden=next!=='recoverable_error'||replay.hidden===false;if(['listening','learner_speaking'].includes(next)&&!muted)startRecorder();else stopRecorder(false)};
     const add=(role,content)=>{if(!content)return;const li=document.createElement('li');li.className=role;li.textContent=(role==='tutor'?'Tutor: ':'You: ')+content;messages.appendChild(li);li.scrollIntoView({block:'nearest'});if(role==='tutor')caption.textContent=content};
     const api=async(path,options={})=>{const response=await fetch(path,options);let data={};try{data=await response.json()}catch{}if(!response.ok)throw new Error(data.detail||'Local voice request failed.');return data};
     const json=(body)=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -75,19 +76,21 @@ VOICE_JS = r"""
     const config=()=>JSON.parse(value('#voice-config')||'{}');
     const silenceLimit=()=>({A1:config().a1,A2:config().a2,B1:config().b1}[level()]||1400);
     const showFeedback=(f)=>{if(f)caption.textContent=`${f.turns} turns complete. ${f.corrections.length} assessed corrections. Next: ${f.lessons.join(', ')||'continue practice'}.`};
-    const play=async(data)=>{sessionId=data.session_id||sessionId;if(data.transcript)add('learner',data.transcript);if(data.tutor_text)add('tutor',data.tutor_text);if(!data.audio){replay.hidden=false;setState('recoverable_error',data.message||'Tutor audio unavailable.');return}lastAudio=data.audio;replay.hidden=true;player.src=data.audio;setState('tutor_speaking');try{await player.play()}catch{replay.hidden=false;setState('recoverable_error','Playback was blocked. Press Play Tutor Audio.')}};
-    player.onended=async()=>{if(!sessionId)return;setState('processing');try{const data=await api('/api/voice/playback-complete',json({browser_id:browser(),session_id:sessionId}));if(data.state==='completed'){setState('completed');showFeedback(data.feedback)}else setState('listening')}catch(e){setState('recoverable_error',e.message)}};
+    const play=async(data)=>{sessionId=data.session_id||sessionId;if(data.transcript)add('learner',data.transcript);if(data.tutor_text)add('tutor',data.tutor_text);lastAudio = data.audio || null;if(!data.audio){replay.hidden=false;setState('recoverable_error',data.message||'Tutor audio unavailable.');return}lastAudio=data.audio;replay.hidden=true;player.src=data.audio;setState('tutor_speaking');try{await player.play()}catch{replay.hidden=false;setState('recoverable_error','Playback was blocked. Press Play Tutor Audio.')}};
+    player.onended=async()=>{if(!sessionId)return;setState('processing');try{const data=await api('/api/voice/playback-complete',json({browser_id:browser(),session_id:sessionId}));if(data.state==='completed'){await releaseMicrophone();setState('completed');showFeedback(data.feedback);}else setState('listening')}catch(e){setState('recoverable_error',e.message)}};
     const setupAudio=async()=>{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});context=new AudioContext();const source=context.createMediaStreamSource(stream);analyser=context.createAnalyser();analyser.fftSize=1024;source.connect(analyser);listenLevels()};
-    const startRecorder=()=>{if(!stream||muted||(recorder&&recorder.state!=='inactive'))return;chunks=[];pre=[];firstChunk=null;speaking=false;recorder=new MediaRecorder(stream);recorder.ondataavailable=(event)=>{if(!event.data.size)return;if(!firstChunk){firstChunk=event.data;return}if(speaking)chunks.push(event.data);else{pre.push(event.data);if(pre.length>Math.ceil((config().preroll||300)/100))pre.shift()}};recorder.onstop=()=>{if(!speaking||chunks.length===0)return;const blob=new Blob([firstChunk,...pre,...chunks],{type:recorder.mimeType});speaking=false;submitAudio(blob)};recorder.start(100)};
-    const stopRecorder=(submit)=>{if(!recorder||recorder.state==='inactive')return;if(!submit)speaking=false;recorder.stop()};
+    let shouldSubmitRecording = false;
+    const startRecorder=()=>{if(!stream||muted||(recorder&&recorder.state!=='inactive')){return;}chunks=[];speaking=false;shouldSubmitRecording=false;speechAt=0;silenceAt=0;onsetAt=0;const preferredTypes = ['audio/webm;codecs=opus','audio/mp4','audio/webm'];const supportedType = preferredTypes.find(type => MediaRecorder.isTypeSupported(type));recorder = supportedType ? new MediaRecorder(stream, {mimeType: supportedType}):new MediaRecorder(stream);;const currentRecorder=recorder;const recordingChunks=[];currentRecorder.ondataavailable=(event)=>{if(event.data.size>0){recordingChunks.push(event.data);}};currentRecorder.onstop=()=>{const submit=shouldSubmitRecording;shouldSubmitRecording=false;speaking=false;if(!submit||recordingChunks.length===0){return;}const blob=new Blob(recordingChunks,{type: currentRecorder.mimeType});submitAudio(blob);};currentRecorder.start(100);};
+    const stopRecorder=(submit = false)=>{if(!recorder||recorder.state==='inactive'){return;}shouldSubmitRecording=submit;if(!submit){speaking=false;}recorder.stop();};
+    const releaseMicrophone=async()=>{stopRecorder(false);if(raf!==null){cancelAnimationFrame(raf);raf = null;}if(stream){stream.getTracks().forEach(track => track.stop());stream = null;}if(context){await context.close();context = null;}analyser = null;recorder = null;speaking = false;speechAt = 0;silenceAt = 0;onsetAt = 0;chunks = [];pre = [];firstChunk = null;};
     const listenLevels=()=>{const samples=new Uint8Array(analyser.fftSize);const tick=()=>{raf=requestAnimationFrame(tick);if(!['listening','learner_speaking'].includes(interaction)||muted)return;analyser.getByteTimeDomainData(samples);let sum=0;for(const x of samples){const n=(x-128)/128;sum+=n*n}const rms=Math.sqrt(sum/samples.length),now=performance.now();if(!speaking){if(rms>.025){if(!onsetAt)onsetAt=now;if(now-onsetAt>120){speaking=true;speechAt=now;silenceAt=0;chunks=[];setState('learner_speaking')}}else onsetAt=0}else{if(rms>.018)silenceAt=0;else if(!silenceAt)silenceAt=now;const speechMs=now-speechAt;if(speechMs>=config().maximum||(silenceAt&&now-silenceAt>=silenceLimit())){if(speechMs<config().minimum){speaking=false;setState('listening')}else{stopRecorder(true);setState('processing')}}}};tick()};
-    const submitAudio=async(blob)=>{const form=new FormData();form.append('browser_id',browser());form.append('session_id',sessionId);form.append('event_id',crypto.randomUUID());form.append('audio',blob,'learner.webm');try{await play(await api('/api/voice/turn',{method:'POST',body:form}))}catch(e){setState('recoverable_error',e.message)}};
-    start.onclick=async()=>{if(!browser()){setState('recoverable_error','Select or create a learner first.');return}start.disabled=true;messages.innerHTML='';caption.textContent='Requesting microphone access…';setState('connecting');try{if(!stream)await setupAudio();await play(await api('/api/voice/start',json({browser_id:browser(),scenario_id:scenario()})));mute.disabled=false;end.disabled=false}catch(e){setState('recoverable_error',e.message);start.disabled=false}};
+    const submitAudio=async(blob)=>{const currentGeneration = sessionGeneration;const currentSession = sessionId;const form=new FormData();form.append('browser_id',browser());form.append('session_id',sessionId);form.append('event_id',crypto.randomUUID());const mimeType = blob.type || '';const extension=mimeType.includes('mp4')?'mp4':mimeType.includes('ogg')?'ogg':mimeType.includes('wav')?'wav':'webm';form.append('audio',blob,`learner.${extension}`);try{const data = await api('/api/voice/turn',{method: 'POST',body: form});if (currentGeneration !== sessionGeneration ||currentSession !== sessionId ||interaction === 'assessing' ||interaction === 'completed') {return;}await play(data);}catch(e){if (currentGeneration !== sessionGeneration ||currentSession !== sessionId) {return;}setState('recoverable_error',e.message)}};
+    start.onclick=async()=>{if(!browser()){setState('recoverable_error','Select or create a learner first.');return}sessionGeneration += 1;start.disabled=true;messages.innerHTML='';caption.textContent='Requesting microphone access…';setState('connecting');try{if(!stream)await setupAudio();await play(await api('/api/voice/start',json({browser_id:browser(),scenario_id:scenario()})));mute.disabled=false;end.disabled=false}catch(e){setState('recoverable_error',e.message);start.disabled=false}};
     replay.onclick=async()=>{try{if(lastAudio){player.src=lastAudio;replay.hidden=true;setState('tutor_speaking');await player.play()}else await play(await api('/api/voice/retry-audio',json({browser_id:browser(),session_id:sessionId})))}catch(e){setState('recoverable_error',e.message)}};
-    mute.onclick=async()=>{muted=!muted;if(stream)stream.getAudioTracks().forEach(t=>t.enabled=!muted);stage.dataset.muted=String(muted);mute.textContent=muted?'Unmute':'Mute';try{await api('/api/voice/mute',json({browser_id:browser(),session_id:sessionId,muted}))}catch(e){error.textContent=e.message}};
-    const sendText=async()=>{const content=text.value.trim();if(!content)return;setState('processing');text.value='';try{await play(await api('/api/voice/text',json({browser_id:browser(),session_id:sessionId,event_id:crypto.randomUUID(),text:content})))}catch(e){setState('recoverable_error',e.message)}};send.onclick=sendText;text.onkeydown=(e)=>{if(e.key==='Enter')sendText()};
+    mute.onclick = async () => {muted = !muted;if (stream) {stream.getAudioTracks().forEach(track => {track.enabled = !muted;});}stage.dataset.muted = String(muted);mute.textContent = muted ? 'Unmute' : 'Mute';if (muted) {stopRecorder(false);speaking = false;speechAt = 0;silenceAt = 0;onsetAt = 0;chunks = [];pre = [];firstChunk = null;}try {await api('/api/voice/mute',json({browser_id: browser(),session_id: sessionId,muted}));if (!muted &&['listening','learner_speaking'].includes(interaction)) {setState('listening');}} catch (e) {error.textContent = e.message;}};
+    const sendText=async()=>{const content=text.value.trim();if(!content)return;const currentGeneration = sessionGeneration;const currentSession = sessionId;setState('processing');text.value='';try{const data = await api('/api/voice/text',json({browser_id: browser(),session_id: currentSession,event_id: crypto.randomUUID(),text: content}));if (currentGeneration !== sessionGeneration ||currentSession !== sessionId ||interaction === 'assessing' ||interaction === 'completed') {return;}await play(data);}catch(e){if (currentGeneration !== sessionGeneration ||currentSession !== sessionId) {return;}setState('recoverable_error',e.message)}};send.onclick=sendText;text.onkeydown=(e)=>{if(e.key==='Enter')sendText()};
     recover.onclick=async()=>{try{await api('/api/voice/recover',json({browser_id:browser(),session_id:sessionId}));recover.hidden=true;setState('listening')}catch(e){setState('recoverable_error',e.message)}};
-    end.onclick=async()=>{stopRecorder(false);setState('assessing');if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}if(context){await context.close();context=null}try{const data=await api('/api/voice/end',json({browser_id:browser(),session_id:sessionId}));setState('completed');showFeedback(data.feedback)}catch(e){setState('recoverable_error',e.message)}};
+    end.onclick=async()=>{sessionGeneration += 1;stopRecorder(false);setState('assessing');if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}if(context){await context.close();context=null}try{const data=await api('/api/voice/end',json({browser_id:browser(),session_id:sessionId}));setState('completed');showFeedback(data.feedback)}catch(e){setState('recoverable_error',e.message)}};
     window.addEventListener('beforeunload',()=>{if(stream)stream.getTracks().forEach(t=>t.stop());if(context)context.close();cancelAnimationFrame(raf)});
   },100)
 }
@@ -104,6 +107,14 @@ def build_app(controller: ApplicationController | None = None):
     scenarios = list(_scenario_catalog(app_controller).values())
     scenario_choices = [(item.title, item.scenario_id) for item in scenarios]
     goal_choices = [goal.value for goal in LearningGoal]
+    initial_profiles = app_controller.list_learners()
+    initial_choices = [
+        (
+            f"{item.display_name} ({item.level.value})",
+            item.learner_id,
+        )
+        for item in initial_profiles
+    ]
     with gr.Blocks(title="Lingua", analytics_enabled=False, delete_cache=(3600, 3600)) as demo:
         browser_state = gr.State(BrowserState(), delete_callback=app_controller.close_state)
         browser_id = gr.Textbox(elem_id="voice-browser-id", elem_classes="hidden-transport")
@@ -173,7 +184,14 @@ def build_app(controller: ApplicationController | None = None):
                 )
             with gr.Tab("Profile"):
                 refresh_profiles = gr.Button("Refresh learner list")
-                learner_select = gr.Dropdown(label="Existing learners", choices=[])
+                learner_select = gr.Dropdown(
+                    label="Existing learners",
+                    choices=initial_choices,
+                    value=initial_choices[0][1] if initial_choices else None,
+                    type="value",
+                    interactive=True,
+                    allow_custom_value=False,
+                )
                 select_button = gr.Button("Select learner", variant="primary")
                 with gr.Row():
                     display_name = gr.Textbox(label="Display name")
@@ -198,8 +216,24 @@ def build_app(controller: ApplicationController | None = None):
             ]
             return gr.update(choices=choices, value=choices[0][1] if choices else None)
 
-        def choose_learner(state: BrowserState, learner_id: str):
-            learner = app_controller.select_learner(state, learner_id)
+        def choose_learner(
+            state: BrowserState,
+            learner_id: str | None,
+        ):
+            if not learner_id:
+                raise gr.Error("Please select an existing learner or create a new profile.")
+
+            try:
+                learner = app_controller.select_learner(
+                    state,
+                    learner_id,
+                )
+            except KeyError as error:
+                raise gr.Error(
+                    "This learner is no longer available. Refresh the learner list and try again."
+                ) from error
+            except ValueError as error:
+                raise gr.Error(str(error)) from error
             return (
                 state,
                 _active_text(learner),

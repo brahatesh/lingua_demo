@@ -74,13 +74,20 @@ class VoiceSessionManager:
             session.state = target
             return session
 
-    def accept_turn(self, browser_id: str, session_id: str, event_id: str) -> int:
+    def accept_turn(
+        self,
+        browser_id: str,
+        session_id: str,
+        event_id: str,
+        *,
+        is_audio: bool = True,
+    ) -> int:
         """Reserve one learner turn before transcription and reject duplicates."""
         with self._lock:
             session = self.get(browser_id, session_id)
             if session.state not in {VoiceState.LISTENING, VoiceState.LEARNER_SPEAKING}:
                 raise ValueError("Learner audio is not accepted in the current voice state.")
-            if session.muted:
+            if is_audio and session.muted:
                 raise ValueError("Microphone is muted.")
             if event_id in session.accepted_events:
                 raise ValueError("Duplicate learner audio event rejected.")

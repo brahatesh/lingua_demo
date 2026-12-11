@@ -69,8 +69,14 @@ class ApplicationController:
         with self._database() as database:
             return database.list_learners()
 
-    def select_learner(self, state: BrowserState, learner_id: str) -> LearnerProfile:
+    def select_learner(
+        self,
+        state: BrowserState,
+        learner_id: str | None,
+    ) -> LearnerProfile:
         """Select one profile when no conversation is active."""
+        if not learner_id or not learner_id.strip():
+            raise ValueError("Select a valid learner first.")
         with self._state_lock(state):
             if state.session and not state.session.state.completed:
                 raise ValueError("End the active conversation before switching learner.")
