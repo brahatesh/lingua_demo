@@ -10,6 +10,8 @@ from lingua.models import ConversationOutput, LearnerSession, TerminationReason
 class ConversationController:
     """Own termination boundaries while leaving conversation flow to the LLM."""
 
+    TRANSACTIONAL_SCENARIOS = frozenset({"restaurant", "directions", "shopping"})
+
     def __init__(self, settings: Settings) -> None:
         """Store configurable session limits."""
         self.settings = settings
@@ -23,9 +25,9 @@ class ConversationController:
             self.complete(session, TerminationReason.MAXIMUM_TURNS)
         elif state.consecutive_off_topic >= self.settings.maximum_consecutive_off_topic:
             self.complete(session, TerminationReason.OFF_TOPIC_LIMIT)
-        elif (
-            output.conversation_complete
-            and turns >= self.settings.minimum_turns_for_natural_conclusion
+        elif output.conversation_complete and (
+            turns >= self.settings.minimum_turns_for_natural_conclusion
+            or state.scenario_id in self.TRANSACTIONAL_SCENARIOS
         ):
             self.complete(session, TerminationReason.NATURAL_CONCLUSION)
         return state.completed
@@ -54,4 +56,16 @@ class ConversationController:
             r"\b(?:quit|exit) (?:the |this )?(?:conversation|session)\b",
         )
         normalized = learner_text.casefold()
+        return any(re.search(pattern, normalized) for pattern in patterns)
+
+    @staticmethod
+    def is_contextual_farewell(learner_text: str) -> bool:
+        """Recognize unambiguous farewells without treating ordinary thanks as termination."""
+        normalized = " ".join(learner_text.casefold().strip().split())
+        patterns = (
+            r"^(?:goodbye|bye|bye-bye|see you|see you later)[.!]*$",
+            r"^(?:thanks|thank you),? (?:goodbye|bye|see you)[.!]*$",
+            r"^(?:nice|good) (?:meeting|talking to) you[.!]*$",
+            r"^(?:i(?:'ve| have) got to go|i must go)[.!]*$",
+        )
         return any(re.search(pattern, normalized) for pattern in patterns)

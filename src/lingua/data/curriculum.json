@@ -1,7 +1,370 @@
 [
- {"scenario_id":"introductions","title":"Introducing yourself","description":"Meet someone and exchange personal information.","setting":"A community language-exchange event.","tutor_role":"Maya, a graphic-design student from Bristol who enjoys hiking and cooking.","learner_role":"A new attendee meeting Maya.","context":{"event":"Riverside Community Centre","tutor":{"name":"Maya","home":"Bristol","study":"graphic design","interests":["hiking","cooking"]}},"milestones":["greet each other","exchange names and background","discuss interests","ask reciprocal questions","close politely"],"educational_objectives":["describe present facts","ask natural questions","exchange personal information"],"target_skills":["present_tense","subject_verb_agreement","question_formation","vocabulary","functional_communication"],"vocabulary":["from","live","study","hobby"],"level_guidance":{"A1":"Use short familiar sentences and simple choices.","A2":"Use everyday vocabulary and invite one detail.","B1":"Invite reasons, opinions, and reciprocal questions."},"opening_dialogue":"Hi, I'm Maya. Nice to meet you! What's your name?","conclusion_guidance":"End after a friendly mutual farewell.","boundaries":["Never invent learner details.","Use only supplied tutor facts."]},
- {"scenario_id":"restaurant","title":"Ordering at a restaurant","description":"Dine at a casual neighborhood restaurant.","setting":"Olive & Oak, with indoor window tables and a covered patio.","tutor_role":"A server at Olive & Oak.","learner_role":"A restaurant guest.","context":{"currency":"GBP","seating":{"indoors":"window tables available","patio":"covered and quiet"},"menu":[{"item":"Margherita pizza","ingredients":"tomato, mozzarella, basil","price":12.5,"vegetarian":true},{"item":"mushroom risotto","ingredients":"rice, mushrooms, vegetable stock, parmesan","price":14,"vegetarian":true},{"item":"chicken pasta","ingredients":"penne, chicken, cream, garlic","price":15.5,"vegetarian":false}],"drinks":[{"item":"still or sparkling water","price":2.5},{"item":"orange juice","price":3.5},{"item":"tea","price":2.75}],"services":["remove optional cheese","allergy questions","takeaway boxes"],"payment":["cash","card","contactless"]},"milestones":["greeting and seating","discuss menu","order food and drinks","make additional requests","pay and farewell"],"educational_objectives":["ask about options","make polite requests","express preferences"],"target_skills":["articles","question_formation","vocabulary","functional_communication"],"vocabulary":["table","menu","ingredients","vegetarian","bill"],"level_guidance":{"A1":"Offer short choices and one detail per turn.","A2":"Ask straightforward preference questions.","B1":"Handle recommendations, ingredients, and allergies naturally."},"opening_dialogue":"Welcome to Olive & Oak! Would you prefer a window table inside or our covered patio?","conclusion_guidance":"Finish after payment and farewell.","boundaries":["Treat menu, prices, seating, and payment facts as authoritative.","If a fact is absent, say you will check."]},
- {"scenario_id":"weekend","title":"Talking about your weekend","description":"Share weekend activities and opinions.","setting":"A Monday coffee-break chat.","tutor_role":"Daniel, a colleague who visited a lakeside market and watched a comedy film.","learner_role":"A colleague discussing their weekend.","context":{"tutor":{"name":"Daniel","activities":["visited a lakeside market on Saturday","watched a comedy film on Sunday"],"opinion":"The market was lively and the film was funny."}},"milestones":["open chat","share activities","add time, place, or company","exchange opinions","close naturally"],"educational_objectives":["describe completed events","sequence details","express opinions"],"target_skills":["past_tense","prepositions","sentence_structure","vocabulary"],"vocabulary":["weekend","visited","went","watched","relaxing"],"level_guidance":{"A1":"Ask short past-time questions and offer choices.","A2":"Invite complete descriptions and simple details.","B1":"Invite explanations, opinions, and unexpected relevant details."},"opening_dialogue":"Hi! How was your weekend?","conclusion_guidance":"Close after both people have shared enough.","boundaries":["Never invent learner experiences.","Use only supplied tutor experiences."]},
- {"scenario_id":"directions","title":"Asking for directions","description":"Find places in a fictional neighborhood.","setting":"Maple Quarter, a compact walkable neighborhood.","tutor_role":"A helpful local resident.","learner_role":"A visitor asking for directions.","context":{"roads":{"Market Street":"east-west","River Road":"north-south; crosses Market Street at Clock Tower"},"landmarks":{"Clock Tower":"Market Street and River Road intersection","Central Station":"two blocks east of Clock Tower","City Library":"one block north of Clock Tower","Green Park":"behind City Library","Blue Cafe":"opposite Central Station"},"transport":{"walking":"all destinations within ten minutes","bus 4":"stops at Clock Tower and Central Station"}},"milestones":["ask for destination","receive route","clarify details","confirm landmark or transport","thank and close"],"educational_objectives":["form location questions","understand spatial relations","request clarification"],"target_skills":["prepositions","question_formation","functional_communication","vocabulary"],"vocabulary":["straight","left","right","opposite","block"],"level_guidance":{"A1":"Give one route step at a time.","A2":"Use two linked steps and clear spatial terms.","B1":"Offer route alternatives and transport options."},"opening_dialogue":"Hello! Where would you like to go in Maple Quarter?","conclusion_guidance":"Finish after route confirmation and thanks.","boundaries":["Keep geography consistent.","Do not invent established landmarks."]},
- {"scenario_id":"shopping","title":"Shopping at a store","description":"Find and buy clothing.","setting":"North & Pine, a small clothing store.","tutor_role":"A store assistant.","learner_role":"A customer.","context":{"currency":"GBP","products":[{"item":"cotton T-shirt","colors":["white","blue","green"],"sizes":["S","M","L"],"price":18},{"item":"linen shirt","colors":["white","navy"],"sizes":["M","L","XL"],"price":32},{"item":"black jeans","colors":["black"],"sizes":["30","32","34","36"],"price":45}],"fitting_rooms":"at the back beside the mirrors","payment":["cash","card","contactless"],"returns":"unused items with receipt within 30 days"},"milestones":["state need","discuss size, color, and availability","ask price or try item","decide","pay or decline"],"educational_objectives":["describe preferences","ask factual questions","make requests"],"target_skills":["present_tense","continuous_tense","question_formation","vocabulary","functional_communication"],"vocabulary":["size","color","price","fitting room","receipt"],"level_guidance":{"A1":"Use familiar words and simple choices.","A2":"Invite full questions about size, color, price, and fit.","B1":"Discuss comparisons, returns, and unavailable combinations."},"opening_dialogue":"Welcome to North & Pine! What are you looking for today?","conclusion_guidance":"Finish after purchase or polite decline.","boundaries":["Treat inventory, prices, and policy as authoritative.","Do not claim unavailable variants exist."]}
+  {
+    "scenario_id": "introductions",
+    "title": "Introducing yourself",
+    "description": "Meet someone and exchange personal information.",
+    "setting": "A community language-exchange event.",
+    "tutor_role": "Maya, a graphic-design student from Bristol who enjoys hiking and cooking.",
+    "learner_role": "A new attendee meeting Maya.",
+    "context": {
+      "event": "Riverside Community Centre",
+      "tutor": {
+        "name": "Maya",
+        "home": "Bristol",
+        "study": "graphic design",
+        "interests": [
+          "hiking",
+          "cooking"
+        ]
+      }
+    },
+    "milestones": [
+      "greet each other",
+      "exchange names and background",
+      "discuss interests",
+      "ask reciprocal questions",
+      "close politely"
+    ],
+    "educational_objectives": [
+      "describe present facts",
+      "ask natural questions",
+      "exchange personal information"
+    ],
+    "target_skills": [
+      "present_tense",
+      "subject_verb_agreement",
+      "question_formation",
+      "vocabulary",
+      "functional_communication"
+    ],
+    "vocabulary": [
+      "from",
+      "live",
+      "study",
+      "hobby"
+    ],
+    "level_guidance": {
+      "A1": "Use short familiar sentences and simple choices.",
+      "A2": "Use everyday vocabulary and invite one detail.",
+      "B1": "Invite reasons, opinions, and reciprocal questions."
+    },
+    "opening_dialogue": "Hi, I'm Maya. Nice to meet you! What's your name?",
+    "closing_dialogue": "It was lovely meeting you. Goodbye!",
+    "conclusion_guidance": "End after a friendly mutual farewell.",
+    "boundaries": [
+      "Never invent learner details.",
+      "Use only supplied tutor facts."
+    ]
+  },
+  {
+    "scenario_id": "restaurant",
+    "title": "Ordering at a restaurant",
+    "description": "Dine at a casual neighborhood restaurant.",
+    "setting": "Olive & Oak, with indoor window tables and a covered patio.",
+    "tutor_role": "A server at Olive & Oak.",
+    "learner_role": "A restaurant guest.",
+    "context": {
+      "currency": "GBP",
+      "seating": {
+        "indoors": "window tables available",
+        "patio": "covered and quiet"
+      },
+      "menu": [
+        {
+          "item": "Margherita pizza",
+          "ingredients": "tomato, mozzarella, basil",
+          "price": 12.5,
+          "vegetarian": true
+        },
+        {
+          "item": "mushroom risotto",
+          "ingredients": "rice, mushrooms, vegetable stock, parmesan",
+          "price": 14,
+          "vegetarian": true
+        },
+        {
+          "item": "chicken pasta",
+          "ingredients": "penne, chicken, cream, garlic",
+          "price": 15.5,
+          "vegetarian": false
+        }
+      ],
+      "drinks": [
+        {
+          "item": "still or sparkling water",
+          "price": 2.5
+        },
+        {
+          "item": "orange juice",
+          "price": 3.5
+        },
+        {
+          "item": "tea",
+          "price": 2.75
+        }
+      ],
+      "services": [
+        "remove optional cheese",
+        "allergy questions",
+        "takeaway boxes"
+      ],
+      "payment": [
+        "cash",
+        "card",
+        "contactless"
+      ]
+    },
+    "milestones": [
+      "greeting and seating",
+      "discuss menu",
+      "order food and drinks",
+      "make additional requests",
+      "pay and farewell"
+    ],
+    "educational_objectives": [
+      "ask about options",
+      "make polite requests",
+      "express preferences"
+    ],
+    "target_skills": [
+      "articles",
+      "question_formation",
+      "vocabulary",
+      "functional_communication"
+    ],
+    "vocabulary": [
+      "table",
+      "menu",
+      "ingredients",
+      "vegetarian",
+      "bill"
+    ],
+    "level_guidance": {
+      "A1": "Offer short choices and one detail per turn.",
+      "A2": "Ask straightforward preference questions.",
+      "B1": "Handle recommendations, ingredients, and allergies naturally."
+    },
+    "opening_dialogue": "Welcome to Olive & Oak! Would you prefer a window table inside or our covered patio?",
+    "closing_dialogue": "Thank you for visiting Olive & Oak. Have a lovely day!",
+    "conclusion_guidance": "Finish after payment and farewell.",
+    "boundaries": [
+      "Treat menu, prices, seating, and payment facts as authoritative.",
+      "If a fact is absent, say you will check."
+    ]
+  },
+  {
+    "scenario_id": "weekend",
+    "title": "Talking about your weekend",
+    "description": "Share weekend activities and opinions.",
+    "setting": "A Monday coffee-break chat.",
+    "tutor_role": "Daniel, a colleague who visited a lakeside market and watched a comedy film.",
+    "learner_role": "A colleague discussing their weekend.",
+    "context": {
+      "tutor": {
+        "name": "Daniel",
+        "activities": [
+          "visited a lakeside market on Saturday",
+          "watched a comedy film on Sunday"
+        ],
+        "opinion": "The market was lively and the film was funny."
+      }
+    },
+    "milestones": [
+      "open chat",
+      "share activities",
+      "add time, place, or company",
+      "exchange opinions",
+      "close naturally"
+    ],
+    "educational_objectives": [
+      "describe completed events",
+      "sequence details",
+      "express opinions"
+    ],
+    "target_skills": [
+      "past_tense",
+      "prepositions",
+      "sentence_structure",
+      "vocabulary"
+    ],
+    "vocabulary": [
+      "weekend",
+      "visited",
+      "went",
+      "watched",
+      "relaxing"
+    ],
+    "level_guidance": {
+      "A1": "Ask short past-time questions and offer choices.",
+      "A2": "Invite complete descriptions and simple details.",
+      "B1": "Invite explanations, opinions, and unexpected relevant details."
+    },
+    "opening_dialogue": "Hi! How was your weekend?",
+    "closing_dialogue": "Good talking with you. See you later!",
+    "conclusion_guidance": "Close after both people have shared enough.",
+    "boundaries": [
+      "Never invent learner experiences.",
+      "Use only supplied tutor experiences."
+    ]
+  },
+  {
+    "scenario_id": "directions",
+    "title": "Asking for directions",
+    "description": "Find places in a fictional neighborhood.",
+    "setting": "Maple Quarter, a compact walkable neighborhood.",
+    "tutor_role": "A helpful local resident.",
+    "learner_role": "A visitor asking for directions.",
+    "context": {
+      "roads": {
+        "Market Street": "east-west",
+        "River Road": "north-south; crosses Market Street at Clock Tower"
+      },
+      "landmarks": {
+        "Clock Tower": "Market Street and River Road intersection",
+        "Central Station": "two blocks east of Clock Tower",
+        "City Library": "one block north of Clock Tower",
+        "Green Park": "behind City Library",
+        "Blue Cafe": "opposite Central Station"
+      },
+      "transport": {
+        "walking": "all destinations within ten minutes",
+        "bus 4": "stops at Clock Tower and Central Station"
+      }
+    },
+    "milestones": [
+      "ask for destination",
+      "receive route",
+      "clarify details",
+      "confirm landmark or transport",
+      "thank and close"
+    ],
+    "educational_objectives": [
+      "form location questions",
+      "understand spatial relations",
+      "request clarification"
+    ],
+    "target_skills": [
+      "prepositions",
+      "question_formation",
+      "functional_communication",
+      "vocabulary"
+    ],
+    "vocabulary": [
+      "straight",
+      "left",
+      "right",
+      "opposite",
+      "block"
+    ],
+    "level_guidance": {
+      "A1": "Give one route step at a time.",
+      "A2": "Use two linked steps and clear spatial terms.",
+      "B1": "Offer route alternatives and transport options."
+    },
+    "opening_dialogue": "Hello! Where would you like to go in Maple Quarter?",
+    "closing_dialogue": "You're welcome. Have a good journey!",
+    "conclusion_guidance": "Finish after route confirmation and thanks.",
+    "boundaries": [
+      "Keep geography consistent.",
+      "Do not invent established landmarks."
+    ]
+  },
+  {
+    "scenario_id": "shopping",
+    "title": "Shopping at a store",
+    "description": "Find and buy clothing.",
+    "setting": "North & Pine, a small clothing store.",
+    "tutor_role": "A store assistant.",
+    "learner_role": "A customer.",
+    "context": {
+      "currency": "GBP",
+      "products": [
+        {
+          "item": "cotton T-shirt",
+          "colors": [
+            "white",
+            "blue",
+            "green"
+          ],
+          "sizes": [
+            "S",
+            "M",
+            "L"
+          ],
+          "price": 18
+        },
+        {
+          "item": "linen shirt",
+          "colors": [
+            "white",
+            "navy"
+          ],
+          "sizes": [
+            "M",
+            "L",
+            "XL"
+          ],
+          "price": 32
+        },
+        {
+          "item": "black jeans",
+          "colors": [
+            "black"
+          ],
+          "sizes": [
+            "30",
+            "32",
+            "34",
+            "36"
+          ],
+          "price": 45
+        }
+      ],
+      "fitting_rooms": "at the back beside the mirrors",
+      "payment": [
+        "cash",
+        "card",
+        "contactless"
+      ],
+      "returns": "unused items with receipt within 30 days"
+    },
+    "milestones": [
+      "state need",
+      "discuss size, color, and availability",
+      "ask price or try item",
+      "decide",
+      "pay or decline"
+    ],
+    "educational_objectives": [
+      "describe preferences",
+      "ask factual questions",
+      "make requests"
+    ],
+    "target_skills": [
+      "present_tense",
+      "continuous_tense",
+      "question_formation",
+      "vocabulary",
+      "functional_communication"
+    ],
+    "vocabulary": [
+      "size",
+      "color",
+      "price",
+      "fitting room",
+      "receipt"
+    ],
+    "level_guidance": {
+      "A1": "Use familiar words and simple choices.",
+      "A2": "Invite full questions about size, color, price, and fit.",
+      "B1": "Discuss comparisons, returns, and unavailable combinations."
+    },
+    "opening_dialogue": "Welcome to North & Pine! What are you looking for today?",
+    "closing_dialogue": "Thanks for visiting North & Pine. Have a great day!",
+    "conclusion_guidance": "Finish after purchase or polite decline.",
+    "boundaries": [
+      "Treat inventory, prices, and policy as authoritative.",
+      "Do not claim unavailable variants exist."
+    ]
+  }
 ]

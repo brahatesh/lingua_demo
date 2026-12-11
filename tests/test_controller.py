@@ -34,8 +34,17 @@ def output(on_topic: bool = True, complete: bool = False) -> ConversationOutput:
 
 def test_premature_conclusion_is_not_accepted() -> None:
     session = make_session(4)
+    session.state.scenario_id = "introductions"
     controller = ConversationController(Settings(minimum_turns_for_natural_conclusion=5))
     assert not controller.apply_output(session, output(complete=True))
+
+
+def test_transactional_conclusion_can_finish_before_minimum() -> None:
+    session = make_session(2)
+    controller = ConversationController(Settings(minimum_turns_for_natural_conclusion=5))
+
+    assert controller.apply_output(session, output(complete=True))
+    assert session.state.termination_reason == "natural_conclusion"
 
 
 def test_natural_maximum_and_off_topic_boundaries() -> None:
@@ -70,3 +79,9 @@ def test_explicit_termination_is_immediate() -> None:
 def test_exit_in_scenario_question_does_not_terminate() -> None:
     assert not ConversationController.is_explicit_termination("Where is the exit?")
     assert ConversationController.is_explicit_termination("Exit this conversation")
+
+
+def test_contextual_farewell_is_specific() -> None:
+    assert ConversationController.is_contextual_farewell("Thanks, goodbye!")
+    assert ConversationController.is_contextual_farewell("Nice meeting you.")
+    assert not ConversationController.is_contextual_farewell("Thank you")

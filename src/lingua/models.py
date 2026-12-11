@@ -107,6 +107,7 @@ class ScenarioDefinition(StrictModel):
     vocabulary: list[str] = Field(default_factory=list)
     level_guidance: dict[InstructionalLevel, str]
     opening_dialogue: str
+    closing_dialogue: str
     conclusion_guidance: str
     boundaries: list[str]
 

@@ -25,7 +25,6 @@ from lingua.models import (
     Message,
     ScenarioDefinition,
     SessionResult,
-    TerminationReason,
 )
 from lingua.observability import log_event, measured
 from lingua.personalization import PersonalizationEngine
@@ -122,9 +121,11 @@ class TutorService:
         )
         session.state.learner_turns.append(turn)
         session.messages.append(Message(role="learner", content=learner_text))
-        if self.controller.is_explicit_termination(learner_text):
+        if self.controller.is_explicit_termination(
+            learner_text
+        ) or self.controller.is_contextual_farewell(learner_text):
             self.controller.terminate(session)
-            reply = "Of course. Thank you for practicing with me today. Goodbye!"
+            reply = self._scenario(session).closing_dialogue
             session.messages.append(Message(role="tutor", content=reply))
             return reply
         try:
@@ -138,19 +139,15 @@ class TutorService:
             output.conversation_complete
             and len(session.state.learner_turns)
             < self.settings.minimum_turns_for_natural_conclusion
+            and session.state.scenario_id not in self.controller.TRANSACTIONAL_SCENARIOS
         )
         final = self.controller.apply_output(session, output)
         if final and not output.conversation_complete:
-            reply = self._boundary_closing(session.state.termination_reason)
+            reply = self._boundary_closing(session)
         elif final:
             reply = output.tutor_response
         elif premature:
-            scenario = self._scenario(session)
-            milestone_index = len(session.state.learner_turns) % len(scenario.milestones)
-            reply = (
-                f"Let's keep practicing {scenario.title.lower()}. "
-                f"{scenario.milestones[milestone_index]}"
-            )
+            reply = self._continuation_fallback(session)
         else:
             reply = output.tutor_response
         session.messages.append(Message(role="tutor", content=reply))
@@ -267,8 +264,13 @@ class TutorService:
     def _scenario(self, session: LearnerSession) -> ScenarioDefinition:
         return self.curriculum[session.state.scenario_id]
 
-    @staticmethod
-    def _boundary_closing(reason: TerminationReason | None) -> str:
-        if reason == TerminationReason.MAXIMUM_TURNS:
-            return "We've reached the end of our practice. Thank you for the conversation!"
-        return "Let's finish here for today. Thank you for practicing with me!"
+    def _boundary_closing(self, session: LearnerSession) -> str:
+        """Return authored in-character closure for deterministic boundaries."""
+        return self._scenario(session).closing_dialogue
+
+    def _continuation_fallback(self, session: LearnerSession) -> str:
+        """Continue naturally when a social scenario closes implausibly early."""
+        return {
+            "introductions": "It's been nice meeting you. I'm from Bristol, by the way.",
+            "weekend": "My weekend was quite busy too. I visited a lakeside market on Saturday.",
+        }.get(session.state.scenario_id, self._scenario(session).closing_dialogue)

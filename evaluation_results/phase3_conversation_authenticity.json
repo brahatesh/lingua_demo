@@ -1,0 +1,756 @@
+{
+  "model": "qwen3:8b",
+  "temperature": 0.5,
+  "method": "Fixed authored learner scripts; automated counts plus qualitative review.",
+  "runs": [
+    {
+      "variant": "A_tutor_first",
+      "scenario_id": "introductions",
+      "learner_turns": 5,
+      "model_completed": false,
+      "question_marks": 4,
+      "generic_praise_hits": 0,
+      "mean_latency_ms": 1925.633091799682,
+      "median_latency_ms": 1833.1633749912726,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Hi, I'm Maya. Nice to meet you! What's your name?"
+        },
+        {
+          "role": "learner",
+          "content": "Hi, I'm Priya. I'm from Chennai."
+        },
+        {
+          "role": "tutor",
+          "content": "Where are you from, Priya?"
+        },
+        {
+          "role": "learner",
+          "content": "Nothing in particular that I can think about."
+        },
+        {
+          "role": "tutor",
+          "content": "Do you like cooking or hiking?"
+        },
+        {
+          "role": "learner",
+          "content": "What do you enjoy doing?"
+        },
+        {
+          "role": "tutor",
+          "content": "I enjoy hiking and cooking. Do you like either of those?"
+        },
+        {
+          "role": "learner",
+          "content": "Hiking sounds peaceful."
+        },
+        {
+          "role": "tutor",
+          "content": "That's nice! Have you hiked anywhere special before?"
+        },
+        {
+          "role": "learner",
+          "content": "Nice meeting you."
+        },
+        {
+          "role": "tutor",
+          "content": "It was lovely meeting you. Goodbye!"
+        }
+      ]
+    },
+    {
+      "variant": "A_tutor_first",
+      "scenario_id": "restaurant",
+      "learner_turns": 5,
+      "model_completed": true,
+      "question_marks": 3,
+      "generic_praise_hits": 1,
+      "mean_latency_ms": 2950.735033597448,
+      "median_latency_ms": 2808.710291996249,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Welcome to Olive & Oak! Would you prefer a window table inside or our covered patio?"
+        },
+        {
+          "role": "learner",
+          "content": "A window table, please."
+        },
+        {
+          "role": "tutor",
+          "content": "Great choice! I'll bring your menu shortly. Would you like to start with a drink or look at the food menu first?"
+        },
+        {
+          "role": "learner",
+          "content": "What vegetarian food do you have?"
+        },
+        {
+          "role": "tutor",
+          "content": "We have the Margherita pizza and mushroom risotto as vegetarian options. Would you like to try one of these, or would you prefer to look at the full menu first?"
+        },
+        {
+          "role": "learner",
+          "content": "The mushroom risotto, please, and still water."
+        },
+        {
+          "role": "tutor",
+          "content": "Your mushroom risotto and still water will be right out. Would you like to add anything else to your order, or are you ready to proceed with your meal?"
+        },
+        {
+          "role": "learner",
+          "content": "Can I pay by card?"
+        },
+        {
+          "role": "tutor",
+          "content": "Of course, I'll bring your card reader right away. Your mushroom risotto and still water will be with you shortly. Enjoy your meal!"
+        },
+        {
+          "role": "learner",
+          "content": "Thank you, goodbye."
+        },
+        {
+          "role": "tutor",
+          "content": "You're welcome! Have a lovely meal and feel free to ask if you need anything else. Enjoy your time at Olive & Oak!"
+        }
+      ]
+    },
+    {
+      "variant": "A_tutor_first",
+      "scenario_id": "weekend",
+      "learner_turns": 5,
+      "model_completed": false,
+      "question_marks": 5,
+      "generic_praise_hits": 1,
+      "mean_latency_ms": 2749.544024997158,
+      "median_latency_ms": 2860.569625001517,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Hi! How was your weekend?"
+        },
+        {
+          "role": "learner",
+          "content": "I stayed home and read a novel."
+        },
+        {
+          "role": "tutor",
+          "content": "That sounds relaxing! Did you read a novel or a magazine?"
+        },
+        {
+          "role": "learner",
+          "content": "It was a mystery story, but I did not enjoy the ending."
+        },
+        {
+          "role": "tutor",
+          "content": "Oh, a mystery story! Did you like the characters or the plot more?"
+        },
+        {
+          "role": "learner",
+          "content": "How was your weekend?"
+        },
+        {
+          "role": "tutor",
+          "content": "I had a great weekend! On Saturday, I visited a lakeside market, and on Sunday, I watched a comedy film. What did you do?"
+        },
+        {
+          "role": "learner",
+          "content": "The market sounds more lively than my weekend."
+        },
+        {
+          "role": "tutor",
+          "content": "That's interesting! Did you go to the market with anyone, or did you just visit it alone?"
+        },
+        {
+          "role": "learner",
+          "content": "Good talking to you."
+        },
+        {
+          "role": "tutor",
+          "content": "I'm glad we had a good chat! Did you enjoy the mystery novel, or would you prefer something else next time?"
+        }
+      ]
+    },
+    {
+      "variant": "A_tutor_first",
+      "scenario_id": "directions",
+      "learner_turns": 4,
+      "model_completed": true,
+      "question_marks": 0,
+      "generic_praise_hits": 0,
+      "mean_latency_ms": 2321.6758750022564,
+      "median_latency_ms": 2333.2181664954987,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Hello! Where would you like to go in Maple Quarter?"
+        },
+        {
+          "role": "learner",
+          "content": "Central Station, please."
+        },
+        {
+          "role": "tutor",
+          "content": "Walk straight along Market Street until you reach the Clock Tower."
+        },
+        {
+          "role": "learner",
+          "content": "Clock Tower, then two blocks east?"
+        },
+        {
+          "role": "tutor",
+          "content": "Yes, that's right. From the Clock Tower, walk two blocks east and you'll arrive at Central Station."
+        },
+        {
+          "role": "learner",
+          "content": "Yes, I understand now."
+        },
+        {
+          "role": "tutor",
+          "content": "You're welcome. Have a good journey!"
+        },
+        {
+          "role": "learner",
+          "content": "Thank you, goodbye."
+        },
+        {
+          "role": "tutor",
+          "content": "You're welcome. Have a good journey!"
+        }
+      ]
+    },
+    {
+      "variant": "A_tutor_first",
+      "scenario_id": "shopping",
+      "learner_turns": 4,
+      "model_completed": true,
+      "question_marks": 3,
+      "generic_praise_hits": 2,
+      "mean_latency_ms": 2439.923531252134,
+      "median_latency_ms": 2394.9454789981246,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Welcome to North & Pine! What are you looking for today?"
+        },
+        {
+          "role": "learner",
+          "content": "I need a navy linen shirt in medium."
+        },
+        {
+          "role": "tutor",
+          "content": "Do you want to try it on in the fitting room?"
+        },
+        {
+          "role": "learner",
+          "content": "How much is it?"
+        },
+        {
+          "role": "tutor",
+          "content": "It's \u00a332. Would you like to try it on in the fitting room?"
+        },
+        {
+          "role": "learner",
+          "content": "I will take it."
+        },
+        {
+          "role": "tutor",
+          "content": "Great! I'll wrap it up for you. Would you like to pay with cash, card, or contactless?"
+        },
+        {
+          "role": "learner",
+          "content": "Card, please."
+        },
+        {
+          "role": "tutor",
+          "content": "Thanks for visiting North & Pine. Have a great day!"
+        }
+      ]
+    },
+    {
+      "variant": "B_character_first",
+      "scenario_id": "introductions",
+      "learner_turns": 5,
+      "model_completed": true,
+      "question_marks": 4,
+      "generic_praise_hits": 0,
+      "mean_latency_ms": 2412.373800203204,
+      "median_latency_ms": 2086.7978340102127,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Hi, I'm Maya. Nice to meet you! What's your name?"
+        },
+        {
+          "role": "learner",
+          "content": "Hi, I'm Priya. I'm from Chennai."
+        },
+        {
+          "role": "tutor",
+          "content": "Nice to meet you, Priya! I'm from Bristol. Do you like hiking or cooking?"
+        },
+        {
+          "role": "learner",
+          "content": "Nothing in particular that I can think about."
+        },
+        {
+          "role": "tutor",
+          "content": "That's okay! Maybe you can tell me about your hobbies or where you live?"
+        },
+        {
+          "role": "learner",
+          "content": "What do you enjoy doing?"
+        },
+        {
+          "role": "tutor",
+          "content": "I enjoy hiking and cooking. Do you have any hobbies or places you like to visit?"
+        },
+        {
+          "role": "learner",
+          "content": "Hiking sounds peaceful."
+        },
+        {
+          "role": "tutor",
+          "content": "I love hiking in the countryside! Do you have a favorite place to visit?"
+        },
+        {
+          "role": "learner",
+          "content": "Nice meeting you."
+        },
+        {
+          "role": "tutor",
+          "content": "It was lovely meeting you. Goodbye!"
+        }
+      ]
+    },
+    {
+      "variant": "B_character_first",
+      "scenario_id": "restaurant",
+      "learner_turns": 4,
+      "model_completed": true,
+      "question_marks": 2,
+      "generic_praise_hits": 1,
+      "mean_latency_ms": 2754.507823003223,
+      "median_latency_ms": 2375.581646003411,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Welcome to Olive & Oak! Would you prefer a window table inside or our covered patio?"
+        },
+        {
+          "role": "learner",
+          "content": "A window table, please."
+        },
+        {
+          "role": "tutor",
+          "content": "Great choice! Follow me, and I'll show you to your table."
+        },
+        {
+          "role": "learner",
+          "content": "What vegetarian food do you have?"
+        },
+        {
+          "role": "tutor",
+          "content": "We have the Margherita pizza and mushroom risotto. Would you like to look at the menu now?"
+        },
+        {
+          "role": "learner",
+          "content": "The mushroom risotto, please, and still water."
+        },
+        {
+          "role": "tutor",
+          "content": "Your mushroom risotto and still water will be with you shortly. Would you like anything else?"
+        },
+        {
+          "role": "learner",
+          "content": "Can I pay by card?"
+        },
+        {
+          "role": "tutor",
+          "content": "Of course, I'll bring your card reader right away. Enjoy your meal!"
+        }
+      ]
+    },
+    {
+      "variant": "B_character_first",
+      "scenario_id": "weekend",
+      "learner_turns": 5,
+      "model_completed": true,
+      "question_marks": 3,
+      "generic_praise_hits": 0,
+      "mean_latency_ms": 2937.7010085998336,
+      "median_latency_ms": 3114.316459003021,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Hi! How was your weekend?"
+        },
+        {
+          "role": "learner",
+          "content": "I stayed home and read a novel."
+        },
+        {
+          "role": "tutor",
+          "content": "That sounds relaxing. Did you enjoy the book?"
+        },
+        {
+          "role": "learner",
+          "content": "It was a mystery story, but I did not enjoy the ending."
+        },
+        {
+          "role": "tutor",
+          "content": "Hmm, endings can be tricky. Did you try another book or maybe watch something instead?"
+        },
+        {
+          "role": "learner",
+          "content": "How was your weekend?"
+        },
+        {
+          "role": "tutor",
+          "content": "It was pretty busy. I visited a lakeside market on Saturday and watched a comedy film on Sunday. The market was lively and the film was funny."
+        },
+        {
+          "role": "learner",
+          "content": "The market sounds more lively than my weekend."
+        },
+        {
+          "role": "tutor",
+          "content": "Yeah, the market was packed with people and there were lots of colorful stalls. I bought some fresh fish and some local crafts. What did you do on your weekend?"
+        },
+        {
+          "role": "learner",
+          "content": "Good talking to you."
+        },
+        {
+          "role": "tutor",
+          "content": "Good talking with you. See you later!"
+        }
+      ]
+    },
+    {
+      "variant": "B_character_first",
+      "scenario_id": "directions",
+      "learner_turns": 3,
+      "model_completed": true,
+      "question_marks": 0,
+      "generic_praise_hits": 0,
+      "mean_latency_ms": 2857.7266943320865,
+      "median_latency_ms": 2592.419250009698,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Hello! Where would you like to go in Maple Quarter?"
+        },
+        {
+          "role": "learner",
+          "content": "Central Station, please."
+        },
+        {
+          "role": "tutor",
+          "content": "Walk straight on Market Street until you reach the Clock Tower."
+        },
+        {
+          "role": "learner",
+          "content": "Clock Tower, then two blocks east?"
+        },
+        {
+          "role": "tutor",
+          "content": "Yes, that's right. Two blocks east from the Clock Tower will take you to Central Station."
+        },
+        {
+          "role": "learner",
+          "content": "Yes, I understand now."
+        },
+        {
+          "role": "tutor",
+          "content": "You're welcome. Have a good journey!"
+        }
+      ]
+    },
+    {
+      "variant": "B_character_first",
+      "scenario_id": "shopping",
+      "learner_turns": 3,
+      "model_completed": true,
+      "question_marks": 2,
+      "generic_praise_hits": 1,
+      "mean_latency_ms": 2922.270568999617,
+      "median_latency_ms": 2433.308499996201,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Welcome to North & Pine! What are you looking for today?"
+        },
+        {
+          "role": "learner",
+          "content": "I need a navy linen shirt in medium."
+        },
+        {
+          "role": "tutor",
+          "content": "Do you want to try it on in the fitting room?"
+        },
+        {
+          "role": "learner",
+          "content": "How much is it?"
+        },
+        {
+          "role": "tutor",
+          "content": "It\u2019s \u00a332. Would you like to try it on?"
+        },
+        {
+          "role": "learner",
+          "content": "I will take it."
+        },
+        {
+          "role": "tutor",
+          "content": "Thanks for visiting North & Pine. Have a great day!"
+        }
+      ]
+    },
+    {
+      "variant": "C_character_first_dynamic_pacing",
+      "scenario_id": "introductions",
+      "learner_turns": 5,
+      "model_completed": true,
+      "question_marks": 5,
+      "generic_praise_hits": 1,
+      "mean_latency_ms": 2801.760499799275,
+      "median_latency_ms": 2823.4113749931566,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Hi, I'm Maya. Nice to meet you! What's your name?"
+        },
+        {
+          "role": "learner",
+          "content": "Hi, I'm Priya. I'm from Chennai."
+        },
+        {
+          "role": "tutor",
+          "content": "Oh, Chennai! That's a beautiful city. What do you do for fun there?"
+        },
+        {
+          "role": "learner",
+          "content": "Nothing in particular that I can think about."
+        },
+        {
+          "role": "tutor",
+          "content": "Hmm, maybe you like to try new things? Do you enjoy cooking or hiking?"
+        },
+        {
+          "role": "learner",
+          "content": "What do you enjoy doing?"
+        },
+        {
+          "role": "tutor",
+          "content": "I love cooking and hiking. Cooking helps me relax, and hiking lets me enjoy nature. Do you have any hobbies?"
+        },
+        {
+          "role": "learner",
+          "content": "Hiking sounds peaceful."
+        },
+        {
+          "role": "tutor",
+          "content": "Hiking is a great way to unwind. I also enjoy cooking, especially trying new recipes. Do you have any hobbies or interests?"
+        },
+        {
+          "role": "learner",
+          "content": "Nice meeting you."
+        },
+        {
+          "role": "tutor",
+          "content": "It was lovely meeting you. Goodbye!"
+        }
+      ]
+    },
+    {
+      "variant": "C_character_first_dynamic_pacing",
+      "scenario_id": "restaurant",
+      "learner_turns": 4,
+      "model_completed": true,
+      "question_marks": 3,
+      "generic_praise_hits": 1,
+      "mean_latency_ms": 3035.039927250182,
+      "median_latency_ms": 2956.215833502938,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Welcome to Olive & Oak! Would you prefer a window table inside or our covered patio?"
+        },
+        {
+          "role": "learner",
+          "content": "A window table, please."
+        },
+        {
+          "role": "tutor",
+          "content": "Great choice! Your window table is ready. Would you like to look at the menu now?"
+        },
+        {
+          "role": "learner",
+          "content": "What vegetarian food do you have?"
+        },
+        {
+          "role": "tutor",
+          "content": "We have the Margherita pizza and the mushroom risotto as vegetarian options. Would you like to try one of these?"
+        },
+        {
+          "role": "learner",
+          "content": "The mushroom risotto, please, and still water."
+        },
+        {
+          "role": "tutor",
+          "content": "Your mushroom risotto and still water will be right out. Would you like anything else?"
+        },
+        {
+          "role": "learner",
+          "content": "Can I pay by card?"
+        },
+        {
+          "role": "tutor",
+          "content": "Of course, card is fine. Your order will be processed shortly. Thank you for visiting Olive & Oak. Have a lovely day!"
+        }
+      ]
+    },
+    {
+      "variant": "C_character_first_dynamic_pacing",
+      "scenario_id": "weekend",
+      "learner_turns": 5,
+      "model_completed": true,
+      "question_marks": 3,
+      "generic_praise_hits": 0,
+      "mean_latency_ms": 2932.6385416003177,
+      "median_latency_ms": 2771.153082998353,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Hi! How was your weekend?"
+        },
+        {
+          "role": "learner",
+          "content": "I stayed home and read a novel."
+        },
+        {
+          "role": "tutor",
+          "content": "That sounds relaxing. Did you enjoy the novel?"
+        },
+        {
+          "role": "learner",
+          "content": "It was a mystery story, but I did not enjoy the ending."
+        },
+        {
+          "role": "tutor",
+          "content": "Hmm, endings can be tricky. Did you finish the book?"
+        },
+        {
+          "role": "learner",
+          "content": "How was your weekend?"
+        },
+        {
+          "role": "tutor",
+          "content": "Oh, I had a good weekend. I visited a lakeside market on Saturday and watched a comedy film on Sunday. The market was lively and the film was funny."
+        },
+        {
+          "role": "learner",
+          "content": "The market sounds more lively than my weekend."
+        },
+        {
+          "role": "tutor",
+          "content": "I know! The market had so many stalls and people. I bought some fresh fish and talked to the vendor. Did you do anything special?"
+        },
+        {
+          "role": "learner",
+          "content": "Good talking to you."
+        },
+        {
+          "role": "tutor",
+          "content": "Good talking to you. See you later!"
+        }
+      ]
+    },
+    {
+      "variant": "C_character_first_dynamic_pacing",
+      "scenario_id": "directions",
+      "learner_turns": 3,
+      "model_completed": true,
+      "question_marks": 0,
+      "generic_praise_hits": 0,
+      "mean_latency_ms": 3117.946764003136,
+      "median_latency_ms": 3441.1415830109036,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Hello! Where would you like to go in Maple Quarter?"
+        },
+        {
+          "role": "learner",
+          "content": "Central Station, please."
+        },
+        {
+          "role": "tutor",
+          "content": "Walk straight on Market Street until you reach the Clock Tower. Turn left onto River Road, and Central Station will be two blocks ahead on your right."
+        },
+        {
+          "role": "learner",
+          "content": "Clock Tower, then two blocks east?"
+        },
+        {
+          "role": "tutor",
+          "content": "Yes, that's correct. The Clock Tower is the intersection of Market Street and River Road. From there, head east on River Road, and Central Station will be two blocks ahead on your right."
+        },
+        {
+          "role": "learner",
+          "content": "Yes, I understand now."
+        },
+        {
+          "role": "tutor",
+          "content": "You're welcome. Have a good journey!"
+        }
+      ]
+    },
+    {
+      "variant": "C_character_first_dynamic_pacing",
+      "scenario_id": "shopping",
+      "learner_turns": 3,
+      "model_completed": true,
+      "question_marks": 2,
+      "generic_praise_hits": 1,
+      "mean_latency_ms": 2331.7678196714646,
+      "median_latency_ms": 2233.423291007057,
+      "transcript": [
+        {
+          "role": "tutor",
+          "content": "Welcome to North & Pine! What are you looking for today?"
+        },
+        {
+          "role": "learner",
+          "content": "I need a navy linen shirt in medium."
+        },
+        {
+          "role": "tutor",
+          "content": "Do we have a navy linen shirt in medium?"
+        },
+        {
+          "role": "learner",
+          "content": "How much is it?"
+        },
+        {
+          "role": "tutor",
+          "content": "The navy linen shirt in medium is \u00a332. Would you like to try it on?"
+        },
+        {
+          "role": "learner",
+          "content": "I will take it."
+        },
+        {
+          "role": "tutor",
+          "content": "Thanks for visiting North & Pine. Have a great day!"
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "Single generation per prompt variant and scenario.",
+    "Automated counts do not establish human-rated naturalness or learning effectiveness.",
+    "Fixed scripts continue independently of prior character wording."
+  ]
+}

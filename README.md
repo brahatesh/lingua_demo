@@ -102,6 +102,7 @@ python scripts/evaluate_conversations.py
 python scripts/evaluate_phase2.py
 python scripts/evaluate_phase3.py
 python scripts/evaluate_voice_refinement.py
+python scripts/evaluate_conversation_authenticity.py
 ```
 
 ## Known limitations
@@ -124,4 +125,6 @@ python scripts/evaluate_voice_refinement.py
 - Browser microphone permissions, autoplay, and physical speaker playback require manual checks.
 - Browser voice activity detection uses fixed engineering thresholds. It is not a clinical or
   empirically optimized detector and may need adjustment for unusually noisy rooms.
+- Character-first prompting reduces rigid interview behavior but does not guarantee topic memory or
+  factual consistency on every Qwen generation. Review retained evaluation transcripts.
 - Lesson activities and completion remain intentionally outside scope.

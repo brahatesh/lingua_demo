@@ -6,6 +6,7 @@ from lingua.config import Settings
 from lingua.content import load_curriculum, load_taxonomy
 from lingua.llm import LocalLLMClient
 from lingua.models import ConversationState, InstructionalLevel, LearnerSession, Message
+from lingua.prompts import character_system_prompt, pacing_guidance
 
 
 class FakeClient:
@@ -59,6 +60,32 @@ def test_conversation_uses_one_call_and_minimal_schema() -> None:
         "system",
         "user",
     ]
+    system_prompt = " ".join(  # type: ignore[index]
+        fake.calls[0]["messages"][0]["content"].split()
+    )
+    assert "server at Olive & Oak" in system_prompt
+    assert "not as an English tutor" in system_prompt
+
+
+def test_character_prompt_uses_dynamic_role_and_setting() -> None:
+    scenario = load_curriculum()["introductions"]
+
+    prompt = " ".join(character_system_prompt(scenario).split())
+
+    assert scenario.tutor_role in prompt
+    assert scenario.setting in prompt
+    assert "declined or exhausted topics as resolved" in prompt
+    assert "repeat the learner's name" in prompt
+
+
+def test_pacing_guidance_thresholds() -> None:
+    assert "Before ordinary minimum" in pacing_guidance(turns=4, minimum=5, target=10, maximum=15)
+    assert "Minimum met" in pacing_guidance(turns=5, minimum=5, target=10, maximum=15)
+    assert "Near target" in pacing_guidance(turns=8, minimum=5, target=10, maximum=15)
+    assert "At or beyond target" in pacing_guidance(turns=10, minimum=5, target=10, maximum=15)
+    maximum = pacing_guidance(turns=15, minimum=5, target=10, maximum=15)
+    assert "set conversation_complete to true" in maximum
+    assert "Ask no question" in maximum
 
 
 def test_assessment_schema_constrains_turns_and_skills() -> None:

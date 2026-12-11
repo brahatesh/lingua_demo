@@ -95,7 +95,20 @@ def test_natural_explicit_stop_skips_conversation_inference() -> None:
 
     assert fake.conversation_calls == 0
     assert session.state.termination_reason == "learner_request"
-    assert "Goodbye" in reply
+    assert reply == "Thank you for visiting Olive & Oak. Have a lovely day!"
+
+
+def test_contextual_farewell_uses_character_closing_without_inference() -> None:
+    fake = FakeLLM()
+    service = TutorService(llm=fake)  # type: ignore[arg-type]
+    session = service.start_session("id", "Spanish", "A2", "social", "introductions")
+    service.opening_message(session)
+
+    reply = service.process_turn(session, "Nice meeting you.")
+
+    assert fake.conversation_calls == 0
+    assert session.state.termination_reason == "learner_request"
+    assert reply == "It was lovely meeting you. Goodbye!"
 
 
 def test_controller_final_state_beats_premature_model_conclusion() -> None:
@@ -112,3 +125,39 @@ def test_controller_final_state_beats_premature_model_conclusion() -> None:
 
     assert session.state.completed
     assert "keep talking" not in reply
+
+
+def test_social_premature_conclusion_uses_natural_fallback() -> None:
+    fake = FakeLLM()
+    fake.output_complete = True
+    service = TutorService(llm=fake)  # type: ignore[arg-type]
+    session = service.start_session("id", "Spanish", "A2", "social", "introductions")
+    service.opening_message(session)
+
+    reply = service.process_turn(session, "I am Ana.")
+
+    assert not session.state.completed
+    assert "practice" not in reply.casefold()
+    assert "milestone" not in reply.casefold()
+    assert reply == "It's been nice meeting you. I'm from Bristol, by the way."
+
+
+def test_maximum_turn_uses_character_closing_without_question() -> None:
+    fake = FakeLLM()
+    service = TutorService(
+        Settings(
+            minimum_turns_for_natural_conclusion=2,
+            target_learner_turns=2,
+            maximum_learner_turns=3,
+        ),
+        fake,  # type: ignore[arg-type]
+    )
+    session = service.start_session("id", "Spanish", "A2", "social", "introductions")
+    service.opening_message(session)
+
+    for learner_text in ("I'm Ana.", "I live nearby.", "I enjoy music."):
+        reply = service.process_turn(session, learner_text)
+
+    assert session.state.termination_reason == "maximum_turns"
+    assert reply == "It was lovely meeting you. Goodbye!"
+    assert "?" not in reply

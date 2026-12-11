@@ -19,7 +19,7 @@ from lingua.models import (
     SkillDefinition,
 )
 from lingua.observability import measured
-from lingua.prompts import ASSESSMENT_SYSTEM_PROMPT, CONVERSATION_SYSTEM_PROMPT
+from lingua.prompts import ASSESSMENT_SYSTEM_PROMPT, character_system_prompt, pacing_guidance
 
 
 class InferenceError(RuntimeError):
@@ -54,7 +54,7 @@ class LocalLLMClient:
                     response = self.conversation_client.chat(
                         model=self.settings.conversation_model,
                         messages=[
-                            {"role": "system", "content": CONVERSATION_SYSTEM_PROMPT},
+                            {"role": "system", "content": character_system_prompt(scenario)},
                             {"role": "user", "content": prompt},
                         ],
                         format=ConversationOutput.model_json_schema(),
@@ -149,6 +149,12 @@ class LocalLLMClient:
     def _conversation_prompt(self, session: LearnerSession, scenario: ScenarioDefinition) -> str:
         # Sessions are capped at 15 learner turns, so full history safely preserves learner facts.
         history = session.messages
+        pacing = pacing_guidance(
+            turns=len(session.state.learner_turns),
+            minimum=self.settings.minimum_turns_for_natural_conclusion,
+            target=self.settings.target_learner_turns,
+            maximum=self.settings.maximum_learner_turns,
+        )
         focus = (
             "Create natural opportunities for these learner priorities without turning the "
             f"conversation into a grammar exercise: {session.personalized_focus}."
@@ -162,8 +168,10 @@ class LocalLLMClient:
             f"Learning goal: {session.learning_goal}\n"
             f"Personalized guidance: {focus}\n"
             f"Learner turns: {len(session.state.learner_turns)}\n"
-            f"Target length: about {self.settings.target_learner_turns} turns; maximum: "
-            f"{self.settings.maximum_learner_turns}\nRecent history: "
+            f"Pacing: {pacing}\n"
+            f"Ordinary minimum: {self.settings.minimum_turns_for_natural_conclusion}; target: "
+            f"{self.settings.target_learner_turns}; maximum: "
+            f"{self.settings.maximum_learner_turns}. Never reveal these values.\nRecent history: "
             f"{json.dumps([message.model_dump() for message in history])}"
         )
 
