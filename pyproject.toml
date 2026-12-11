@@ -20,6 +20,7 @@ dev = [
     "ruff==0.14.10",
 ]
 voice = [
+    "fastapi==0.167.0",
     "gradio==6.33.0",
     "misaki==0.7.4",
     "mlx-audio==0.6.10",
@@ -27,6 +28,7 @@ voice = [
     "num2words==0.5.14",
     "phonemizer==3.6.0",
     "spacy==3.8.21",
+    "uvicorn==0.56.0",
 ]
 
 [project.scripts]
@@ -51,6 +53,8 @@ ignore = ["D203", "D213"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D"]
+# Embedded CSS/JavaScript and nested Gradio layout contexts are kept readable in their native form.
+"src/lingua/ui.py" = ["E501", "SIM117"]
 
 [tool.ruff.format]
 quote-style = "double"

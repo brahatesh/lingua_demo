@@ -66,8 +66,11 @@ lingua-ui
 ```
 
 The UI binds to loopback and disables public sharing. Use Profile to create or select a learner.
-Learn supports turn-based microphone recording plus text fallback. Progress and Recommended Lessons
-show only stored or deterministically calculated data. Browser autoplay may require one manual play.
+Choose a scenario, press Start Conversation once, and allow microphone access. Local browser voice
+activity detection automatically submits speech after a level-aware pause. Tutor playback is
+automatic, and listening resumes only after the browser reports playback completion. Mute, End
+Conversation, captions/transcript, playback recovery, and typed fallback remain available. Progress
+and Recommended Lessons refresh when their tabs open.
 Processed voice transcripts are preserved and cannot be edited retroactively. If recognition is
 wrong, use text input for the intended next response; do not use text input to improve spoken grammar.
 
@@ -98,6 +101,7 @@ lingua-evaluate
 python scripts/evaluate_conversations.py
 python scripts/evaluate_phase2.py
 python scripts/evaluate_phase3.py
+python scripts/evaluate_voice_refinement.py
 ```
 
 ## Known limitations
@@ -118,4 +122,6 @@ python scripts/evaluate_phase3.py
 - Speech evaluation currently uses synthetic Kokoro audio. No varied-accent human recordings or
   human listening study were available.
 - Browser microphone permissions, autoplay, and physical speaker playback require manual checks.
+- Browser voice activity detection uses fixed engineering thresholds. It is not a clinical or
+  empirically optimized detector and may need adjustment for unusually noisy rooms.
 - Lesson activities and completion remain intentionally outside scope.

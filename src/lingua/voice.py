@@ -1,0 +1,120 @@
+"""Deterministic lifecycle for browser-managed half-duplex voice sessions."""
+
+from __future__ import annotations
+
+import threading
+import uuid
+from dataclasses import dataclass, field
+from enum import StrEnum
+
+
+class VoiceState(StrEnum):
+    """Observable states in one automatic voice interaction."""
+
+    IDLE = "idle"
+    CONNECTING = "connecting"
+    TUTOR_SPEAKING = "tutor_speaking"
+    LISTENING = "listening"
+    LEARNER_SPEAKING = "learner_speaking"
+    PROCESSING = "processing"
+    ASSESSING = "assessing"
+    COMPLETED = "completed"
+    RECOVERABLE_ERROR = "recoverable_error"
+
+
+@dataclass
+class VoiceSession:
+    """Server-authoritative audio lifecycle for one browser session."""
+
+    browser_id: str
+    session_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    state: VoiceState = VoiceState.IDLE
+    muted: bool = False
+    next_turn_id: int = 1
+    accepted_events: set[str] = field(default_factory=set)
+    finalization_started: bool = False
+    awaiting_final_playback: bool = False
+
+
+class VoiceSessionManager:
+    """Validate transitions and reject duplicate or stale browser events."""
+
+    def __init__(self) -> None:
+        """Create empty thread-safe lifecycle registry."""
+        self._sessions: dict[str, VoiceSession] = {}
+        self._lock = threading.RLock()
+
+    def start(self, browser_id: str) -> VoiceSession:
+        """Replace any older lifecycle and enter connecting state."""
+        with self._lock:
+            session = VoiceSession(browser_id=browser_id, state=VoiceState.CONNECTING)
+            self._sessions[browser_id] = session
+            return session
+
+    def get(self, browser_id: str, session_id: str) -> VoiceSession:
+        """Return current lifecycle or reject a stale callback."""
+        with self._lock:
+            session = self._sessions.get(browser_id)
+            if session is None or session.session_id != session_id:
+                raise ValueError("This voice event belongs to an inactive conversation.")
+            return session
+
+    def transition(
+        self,
+        browser_id: str,
+        session_id: str,
+        expected: set[VoiceState],
+        target: VoiceState,
+    ) -> VoiceSession:
+        """Apply one valid state transition atomically."""
+        with self._lock:
+            session = self.get(browser_id, session_id)
+            if session.state not in expected:
+                raise ValueError(f"Voice event is not valid while state is {session.state.value}.")
+            session.state = target
+            return session
+
+    def accept_turn(self, browser_id: str, session_id: str, event_id: str) -> int:
+        """Reserve one learner turn before transcription and reject duplicates."""
+        with self._lock:
+            session = self.get(browser_id, session_id)
+            if session.state not in {VoiceState.LISTENING, VoiceState.LEARNER_SPEAKING}:
+                raise ValueError("Learner audio is not accepted in the current voice state.")
+            if session.muted:
+                raise ValueError("Microphone is muted.")
+            if event_id in session.accepted_events:
+                raise ValueError("Duplicate learner audio event rejected.")
+            session.accepted_events.add(event_id)
+            turn_id = session.next_turn_id
+            session.next_turn_id += 1
+            session.state = VoiceState.PROCESSING
+            return turn_id
+
+    def mute(self, browser_id: str, session_id: str, muted: bool) -> VoiceSession:
+        """Store microphone mute state without changing conversation state."""
+        with self._lock:
+            session = self.get(browser_id, session_id)
+            session.muted = muted
+            return session
+
+    def request_end(self, browser_id: str, session_id: str) -> VoiceSession:
+        """Stop accepting audio immediately while pending processing settles."""
+        with self._lock:
+            session = self.get(browser_id, session_id)
+            if session.state == VoiceState.COMPLETED:
+                raise ValueError("Voice conversation is already complete.")
+            session.state = VoiceState.ASSESSING
+            return session
+
+    def fail_processing(self, browser_id: str, session_id: str) -> VoiceSession:
+        """Expose recoverable error unless termination already superseded processing."""
+        with self._lock:
+            session = self.get(browser_id, session_id)
+            if session.state == VoiceState.PROCESSING:
+                session.state = VoiceState.RECOVERABLE_ERROR
+            return session
+
+    def remove(self, browser_id: str) -> None:
+        """Invalidate current lifecycle so late callbacks become stale."""
+        with self._lock:
+            self._sessions.pop(browser_id, None)

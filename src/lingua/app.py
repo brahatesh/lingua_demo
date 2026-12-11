@@ -43,6 +43,7 @@ class TurnOutcome:
     status: str
     timings_ms: dict[str, float]
     feedback: dict[str, object] | None = None
+    conversation_completed: bool = False
 
 
 class ApplicationController:
@@ -61,6 +62,7 @@ class ApplicationController:
         self._locks: dict[str, threading.Lock] = {}
         self._registry_lock = threading.Lock()
         self._inference_lock = threading.Lock()
+        self._states: dict[str, BrowserState] = {}
 
     def list_learners(self) -> list[LearnerProfile]:
         """List profiles using a callback-scoped SQLite connection."""
@@ -77,6 +79,7 @@ class ApplicationController:
             self._clear_audio(state)
             state.learner_id = learner_id
             state.session = None
+            self._register_state(state)
             return learner
 
     def create_learner(
@@ -102,6 +105,7 @@ class ApplicationController:
                 )
             state.learner_id = learner.learner_id
             state.session = None
+            self._register_state(state)
             return learner
 
     def update_learner(
@@ -150,21 +154,57 @@ class ApplicationController:
                 timings_ms={"speech_synthesis": synthesis_ms},
             )
 
-    def submit_text(self, state: BrowserState, text: str) -> TurnOutcome:
+    def submit_text(
+        self, state: BrowserState, text: str, *, defer_finalization: bool = False
+    ) -> TurnOutcome:
         """Process typed text through the same conversational service as voice input."""
         learner_text = text.strip()
         if not learner_text:
             raise ValueError("Enter a response or record your voice.")
-        return self._process_turn(state, learner_text, InputModality.TEXT, {})
+        return self._process_turn(
+            state,
+            learner_text,
+            InputModality.TEXT,
+            {},
+            defer_finalization=defer_finalization,
+        )
 
-    def submit_voice(self, state: BrowserState, audio_path: str | None) -> TurnOutcome:
+    def submit_voice(
+        self,
+        state: BrowserState,
+        audio_path: str | None,
+        *,
+        defer_finalization: bool = False,
+    ) -> TurnOutcome:
         """Transcribe one recording, then use the shared conversational service."""
         recognition = self.recognizer.transcribe(audio_path)
         timings = {
             "audio_preprocessing": recognition.preprocessing_ms,
             "speech_recognition": recognition.duration_ms,
         }
-        return self._process_turn(state, recognition.text, InputModality.VOICE, timings)
+        return self._process_turn(
+            state,
+            recognition.text,
+            InputModality.VOICE,
+            timings,
+            defer_finalization=defer_finalization,
+        )
+
+    def state_for(self, browser_id: str) -> BrowserState:
+        """Return a registered browser state for local voice transport callbacks."""
+        with self._registry_lock:
+            state = self._states.get(browser_id)
+        if state is None:
+            raise ValueError("Browser session is unavailable. Select the learner again.")
+        return state
+
+    def finalize_completed(self, state: BrowserState) -> dict[str, object]:
+        """Finalize a completed conversation after final tutor playback."""
+        with self._state_lock(state):
+            session = self._require_session(state)
+            if not session.state.completed:
+                raise ValueError("Conversation has not ended.")
+            return self._finalize(session)
 
     def end_conversation(self, state: BrowserState) -> dict[str, object]:
         """Terminate, assess, persist, and summarize one active conversation."""
@@ -215,6 +255,7 @@ class ApplicationController:
         self._clear_audio(state)
         with self._registry_lock:
             self._locks.pop(state.browser_id, None)
+            self._states.pop(state.browser_id, None)
 
     def _process_turn(
         self,
@@ -222,6 +263,8 @@ class ApplicationController:
         learner_text: str,
         modality: InputModality,
         timings: dict[str, float],
+        *,
+        defer_finalization: bool = False,
     ) -> TurnOutcome:
         with self._state_lock(state):
             session = self._require_session(state)
@@ -242,7 +285,11 @@ class ApplicationController:
                 timings["speech_synthesis"] = synthesis_ms
                 self._replace_audio(state, audio_path)
                 state.last_tutor_text = tutor_response
-                feedback = self._finalize(session) if session.state.completed else None
+                feedback = (
+                    self._finalize(session)
+                    if session.state.completed and not defer_finalization
+                    else None
+                )
                 timings["total_backend"] = (time.perf_counter() - started) * 1000
                 status = "Conversation complete." if feedback else "Ready for your response."
                 return TurnOutcome(
@@ -252,6 +299,7 @@ class ApplicationController:
                     status=status,
                     timings_ms=timings,
                     feedback=feedback,
+                    conversation_completed=session.state.completed,
                 )
             finally:
                 state.busy = False
@@ -290,6 +338,10 @@ class ApplicationController:
     def _state_lock(self, state: BrowserState) -> threading.Lock:
         with self._registry_lock:
             return self._locks.setdefault(state.browser_id, threading.Lock())
+
+    def _register_state(self, state: BrowserState) -> None:
+        with self._registry_lock:
+            self._states[state.browser_id] = state
 
     def _require_learner(self, state: BrowserState) -> str:
         if not state.learner_id:

@@ -42,6 +42,7 @@ from lingua.speech import (
     normalize_speech_text,
 )
 from lingua.ui import build_app
+from lingua.voice import VoiceSessionManager, VoiceState
 
 NOW = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
 
@@ -419,4 +420,59 @@ def test_application_text_fallback_replay_boundaries_and_persistence(tmp_path, m
 def test_gradio_application_builds():
     pytest.importorskip("gradio")
     application = build_app()
-    assert len(application.fns) == 14
+    assert len(application.fns) == 8
+    assert any(
+        getattr(component, "elem_id", None) == "voice-browser-id"
+        for component in application.blocks.values()
+    )
+
+
+def test_voice_lifecycle_rejects_duplicate_stale_and_playback_audio():
+    manager = VoiceSessionManager()
+    lifecycle = manager.start("browser")
+    manager.transition(
+        "browser",
+        lifecycle.session_id,
+        {VoiceState.CONNECTING},
+        VoiceState.TUTOR_SPEAKING,
+    )
+    with pytest.raises(ValueError, match="not accepted"):
+        manager.accept_turn("browser", lifecycle.session_id, "early")
+    manager.transition(
+        "browser",
+        lifecycle.session_id,
+        {VoiceState.TUTOR_SPEAKING},
+        VoiceState.LISTENING,
+    )
+    assert manager.accept_turn("browser", lifecycle.session_id, "event-1") == 1
+    lifecycle.state = VoiceState.LISTENING
+    with pytest.raises(ValueError, match="Duplicate"):
+        manager.accept_turn("browser", lifecycle.session_id, "event-1")
+    replacement = manager.start("browser")
+    with pytest.raises(ValueError, match="inactive conversation"):
+        manager.get("browser", lifecycle.session_id)
+    assert replacement.state == VoiceState.CONNECTING
+
+
+def test_voice_lifecycle_mute_and_single_active_turn():
+    manager = VoiceSessionManager()
+    lifecycle = manager.start("browser")
+    lifecycle.state = VoiceState.LISTENING
+    manager.mute("browser", lifecycle.session_id, True)
+    with pytest.raises(ValueError, match="muted"):
+        manager.accept_turn("browser", lifecycle.session_id, "muted")
+    manager.mute("browser", lifecycle.session_id, False)
+    manager.accept_turn("browser", lifecycle.session_id, "accepted")
+    with pytest.raises(ValueError, match="not accepted"):
+        manager.accept_turn("browser", lifecycle.session_id, "concurrent")
+
+
+def test_voice_end_request_blocks_pending_and_future_audio():
+    manager = VoiceSessionManager()
+    lifecycle = manager.start("browser")
+    lifecycle.state = VoiceState.LISTENING
+    manager.accept_turn("browser", lifecycle.session_id, "pending")
+    manager.request_end("browser", lifecycle.session_id)
+    assert lifecycle.state == VoiceState.ASSESSING
+    with pytest.raises(ValueError, match="not accepted"):
+        manager.accept_turn("browser", lifecycle.session_id, "late")

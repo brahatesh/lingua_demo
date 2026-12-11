@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     audio_maximum_seconds: float = Field(default=30.0, gt=0, le=120)
     audio_minimum_seconds: float = Field(default=0.25, ge=0.05)
     audio_silence_rms: float = Field(default=0.003, ge=0, le=1)
+    voice_a1_end_silence_seconds: float = Field(default=1.8, ge=0.5, le=5)
+    voice_a2_end_silence_seconds: float = Field(default=1.4, ge=0.5, le=5)
+    voice_b1_end_silence_seconds: float = Field(default=1.0, ge=0.5, le=5)
+    voice_preroll_seconds: float = Field(default=0.3, ge=0, le=1)
     ui_host: str = "127.0.0.1"
     ui_port: int = Field(default=7860, ge=1024, le=65535)
     log_level: str = "WARNING"

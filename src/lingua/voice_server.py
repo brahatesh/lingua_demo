@@ -1,0 +1,248 @@
+"""Loopback HTTP transport for browser-managed automatic voice turns."""
+
+from __future__ import annotations
+
+import base64
+import tempfile
+from contextlib import suppress
+from pathlib import Path
+
+from fastapi import HTTPException, Request
+
+from lingua.app import ApplicationController
+from lingua.speech import SpeechError
+from lingua.voice import VoiceSessionManager, VoiceState
+
+
+def install_voice_routes(
+    app, controller: ApplicationController, manager: VoiceSessionManager
+) -> None:
+    """Install local voice endpoints before mounting the Gradio application."""
+
+    def failure(error: Exception) -> HTTPException:
+        status = 409 if isinstance(error, ValueError) else 422
+        return HTTPException(status_code=status, detail=str(error))
+
+    @app.post("/api/voice/start")
+    async def start_voice(request: Request):
+        data = await request.json()
+        browser_id = str(data.get("browser_id", ""))
+        lifecycle = manager.start(browser_id)
+        try:
+            state = controller.state_for(browser_id)
+            outcome = controller.start_conversation(state, str(data.get("scenario_id", "")))
+            if not outcome.audio_path:
+                lifecycle.state = VoiceState.RECOVERABLE_ERROR
+                return _payload(lifecycle, outcome.tutor_response, None, "Tutor audio failed.")
+            lifecycle.state = VoiceState.TUTOR_SPEAKING
+            return _payload(lifecycle, outcome.tutor_response, outcome.audio_path)
+        except (SpeechError, ValueError) as error:
+            manager.remove(browser_id)
+            raise failure(error) from error
+
+    @app.post("/api/voice/turn")
+    async def submit_voice_turn(request: Request):
+        form = await request.form()
+        browser_id = str(form.get("browser_id", ""))
+        session_id = str(form.get("session_id", ""))
+        event_id = str(form.get("event_id", ""))
+        upload = form.get("audio")
+        path: Path | None = None
+        try:
+            manager.accept_turn(browser_id, session_id, event_id)
+            if upload is None or not hasattr(upload, "read"):
+                raise SpeechError("No learner audio was received.")
+            suffix = Path(getattr(upload, "filename", "voice.webm")).suffix or ".webm"
+            with tempfile.NamedTemporaryFile(
+                prefix="lingua-stream-", suffix=suffix, delete=False
+            ) as file:
+                path = Path(file.name)
+                file.write(await upload.read())
+            state = controller.state_for(browser_id)
+            outcome = controller.submit_voice(state, str(path), defer_finalization=True)
+            lifecycle = manager.get(browser_id, session_id)
+            if lifecycle.state != VoiceState.PROCESSING:
+                raise ValueError("Conversation ended while learner audio was processing.")
+            lifecycle.awaiting_final_playback = outcome.conversation_completed
+            if not outcome.audio_path:
+                lifecycle.state = VoiceState.RECOVERABLE_ERROR
+                return _payload(
+                    lifecycle,
+                    outcome.tutor_response,
+                    None,
+                    "Tutor text is ready, but speech synthesis failed. Retry playback.",
+                    transcript=outcome.transcript,
+                )
+            lifecycle.state = VoiceState.TUTOR_SPEAKING
+            return _payload(
+                lifecycle,
+                outcome.tutor_response,
+                outcome.audio_path,
+                transcript=outcome.transcript,
+                timings=outcome.timings_ms,
+            )
+        except (SpeechError, ValueError) as error:
+            with suppress(ValueError):
+                manager.fail_processing(browser_id, session_id)
+            raise failure(error) from error
+        finally:
+            if path:
+                path.unlink(missing_ok=True)
+
+    @app.post("/api/voice/text")
+    async def submit_text_turn(request: Request):
+        data = await request.json()
+        browser_id = str(data.get("browser_id", ""))
+        session_id = str(data.get("session_id", ""))
+        event_id = str(data.get("event_id", ""))
+        try:
+            manager.accept_turn(browser_id, session_id, event_id)
+            outcome = controller.submit_text(
+                controller.state_for(browser_id),
+                str(data.get("text", "")),
+                defer_finalization=True,
+            )
+            lifecycle = manager.get(browser_id, session_id)
+            if lifecycle.state != VoiceState.PROCESSING:
+                raise ValueError("Conversation ended while learner text was processing.")
+            lifecycle.awaiting_final_playback = outcome.conversation_completed
+            if not outcome.audio_path:
+                lifecycle.state = VoiceState.RECOVERABLE_ERROR
+                return _payload(
+                    lifecycle,
+                    outcome.tutor_response,
+                    None,
+                    "Tutor text is ready, but speech synthesis failed. Retry playback.",
+                    transcript=outcome.transcript,
+                )
+            lifecycle.state = VoiceState.TUTOR_SPEAKING
+            return _payload(
+                lifecycle,
+                outcome.tutor_response,
+                outcome.audio_path,
+                transcript=outcome.transcript,
+                timings=outcome.timings_ms,
+            )
+        except (SpeechError, ValueError) as error:
+            with suppress(ValueError):
+                manager.fail_processing(browser_id, session_id)
+            raise failure(error) from error
+
+    @app.post("/api/voice/playback-complete")
+    async def playback_complete(request: Request):
+        data = await request.json()
+        browser_id = str(data.get("browser_id", ""))
+        session_id = str(data.get("session_id", ""))
+        try:
+            lifecycle = manager.get(browser_id, session_id)
+            if lifecycle.state != VoiceState.TUTOR_SPEAKING:
+                raise ValueError("Playback completion is stale or duplicated.")
+            if lifecycle.awaiting_final_playback:
+                lifecycle.state = VoiceState.ASSESSING
+                lifecycle.finalization_started = True
+                feedback = controller.finalize_completed(controller.state_for(browser_id))
+                lifecycle.state = VoiceState.COMPLETED
+                return {
+                    "session_id": session_id,
+                    "state": lifecycle.state.value,
+                    "feedback": _feedback_payload(feedback),
+                }
+            lifecycle.state = VoiceState.LISTENING
+            return {"session_id": session_id, "state": lifecycle.state.value}
+        except (SpeechError, ValueError) as error:
+            raise failure(error) from error
+
+    @app.post("/api/voice/mute")
+    async def mute(request: Request):
+        data = await request.json()
+        try:
+            lifecycle = manager.mute(
+                str(data.get("browser_id", "")),
+                str(data.get("session_id", "")),
+                bool(data.get("muted")),
+            )
+            return {"state": lifecycle.state.value, "muted": lifecycle.muted}
+        except ValueError as error:
+            raise failure(error) from error
+
+    @app.post("/api/voice/recover")
+    async def recover(request: Request):
+        data = await request.json()
+        try:
+            lifecycle = manager.transition(
+                str(data.get("browser_id", "")),
+                str(data.get("session_id", "")),
+                {VoiceState.RECOVERABLE_ERROR},
+                VoiceState.LISTENING,
+            )
+            return {"state": lifecycle.state.value}
+        except ValueError as error:
+            raise failure(error) from error
+
+    @app.post("/api/voice/retry-audio")
+    async def retry_audio(request: Request):
+        data = await request.json()
+        browser_id = str(data.get("browser_id", ""))
+        session_id = str(data.get("session_id", ""))
+        try:
+            lifecycle = manager.get(browser_id, session_id)
+            if lifecycle.state != VoiceState.RECOVERABLE_ERROR:
+                raise ValueError("Audio retry is unavailable in the current voice state.")
+            audio_path = controller.replay_audio(controller.state_for(browser_id))
+            lifecycle.state = VoiceState.TUTOR_SPEAKING
+            return _payload(lifecycle, "", audio_path)
+        except (SpeechError, ValueError) as error:
+            raise failure(error) from error
+
+    @app.post("/api/voice/end")
+    async def end_voice(request: Request):
+        data = await request.json()
+        browser_id = str(data.get("browser_id", ""))
+        session_id = str(data.get("session_id", ""))
+        try:
+            lifecycle = manager.request_end(browser_id, session_id)
+            feedback = controller.end_conversation(controller.state_for(browser_id))
+            lifecycle.state = VoiceState.COMPLETED
+            return {
+                "session_id": session_id,
+                "state": lifecycle.state.value,
+                "feedback": _feedback_payload(feedback),
+            }
+        except (SpeechError, ValueError) as error:
+            raise failure(error) from error
+
+
+def _payload(
+    lifecycle,
+    tutor_text: str,
+    audio_path: str | None,
+    message: str = "",
+    *,
+    transcript: str = "",
+    timings: dict[str, float] | None = None,
+) -> dict[str, object]:
+    audio = None
+    if audio_path:
+        path = Path(audio_path)
+        audio = "data:audio/wav;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+    return {
+        "session_id": lifecycle.session_id,
+        "state": lifecycle.state.value,
+        "muted": lifecycle.muted,
+        "transcript": transcript,
+        "tutor_text": tutor_text,
+        "audio": audio,
+        "message": message,
+        "timings": timings or {},
+    }
+
+
+def _feedback_payload(data: dict[str, object]) -> dict[str, object]:
+    result = data["result"]
+    return {
+        "scenario": result.scenario_id,
+        "turns": result.learner_turns,
+        "corrections": result.representative_corrections,
+        "suggestions": result.naturalness_suggestions,
+        "lessons": [item.lesson.title for item in data["recommendations"]],
+    }

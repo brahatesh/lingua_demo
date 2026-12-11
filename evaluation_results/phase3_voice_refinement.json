@@ -1,0 +1,31 @@
+{
+  "learner_id": "cbcbee59-dae4-4f66-a84b-0b425a698206",
+  "transport": "loopback HTTP multipart with browser Web Audio lifecycle",
+  "start_status": "tutor_speaking",
+  "post_opening_state": "listening",
+  "recognized_text": "I would like a table for two, please.",
+  "turn_status": "tutor_speaking",
+  "final_status": "completed",
+  "opening_transport_and_synthesis_ms": 285.8,
+  "turn_transport_total_ms": 4224.2,
+  "backend_timings_ms": {
+    "audio_preprocessing": 41.5,
+    "speech_recognition": 959.0,
+    "conversation_inference_and_application": 2502.8,
+    "speech_synthesis": 705.1,
+    "total_backend": 3208.8
+  },
+  "finalization_transport_total_ms": 3108.6,
+  "normal_conversation_turns": 1,
+  "prior_cold_process_run": {
+    "turn_transport_total_ms": 9926.6,
+    "backend_total_ms": 7033.7,
+    "speech_recognition_ms": 2825.0,
+    "conversation_inference_and_application_ms": 6506.0,
+    "speech_synthesis_ms": 526.9
+  },
+  "notes": [
+    "Synthetic Kokoro learner audio; no human microphone sample.",
+    "Browser playback onset and playback-to-listening delay are not measured here."
+  ]
+}
