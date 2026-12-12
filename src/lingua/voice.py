@@ -35,6 +35,9 @@ class VoiceSession:
     finalization_started: bool = False
     awaiting_final_playback: bool = False
     feedback: dict[str, object] | None = None
+    finalization_attempt: int = 0
+    current_turn_event_id: str = "opening"
+    current_turn_number: int = 0
 
 
 class VoiceSessionManager:
@@ -111,6 +114,8 @@ class VoiceSessionManager:
             session.accepted_events.add(event_id)
             turn_id = session.next_turn_id
             session.next_turn_id += 1
+            session.current_turn_event_id = event_id
+            session.current_turn_number = turn_id
             session.state = VoiceState.PROCESSING
             return turn_id
 
@@ -128,7 +133,42 @@ class VoiceSessionManager:
             if session.state in {VoiceState.COMPLETED, VoiceState.ASSESSING}:
                 return session
             session.state = VoiceState.ASSESSING
+            return session
+
+    def claim_finalization(self, browser_id: str, session_id: str, *, retry: bool = False) -> bool:
+        """Atomically reserve one finalization task for initial work or retry."""
+        with self._lock:
+            session = self.get(browser_id, session_id)
+            if session.feedback is not None:
+                return False
+            if session.finalization_started:
+                return False
+            if retry and session.state != VoiceState.RECOVERABLE_ERROR:
+                return False
+            if not retry and session.state != VoiceState.ASSESSING:
+                return False
             session.finalization_started = True
+            session.finalization_attempt += 1
+            session.state = VoiceState.ASSESSING
+            return True
+
+    def finish_finalization(
+        self, browser_id: str, session_id: str, feedback: dict[str, object]
+    ) -> VoiceSession:
+        """Atomically store successful feedback and close finalization lifecycle."""
+        with self._lock:
+            session = self.get(browser_id, session_id)
+            session.feedback = feedback
+            session.finalization_started = False
+            session.state = VoiceState.COMPLETED
+            return session
+
+    def fail_finalization(self, browser_id: str, session_id: str) -> VoiceSession:
+        """Expose retry only after active finalization task fails."""
+        with self._lock:
+            session = self.get(browser_id, session_id)
+            session.finalization_started = False
+            session.state = VoiceState.RECOVERABLE_ERROR
             return session
 
     def fail_processing(self, browser_id: str, session_id: str) -> VoiceSession:

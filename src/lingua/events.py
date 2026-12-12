@@ -19,12 +19,14 @@ class SessionEventStream:
     events: deque[dict[str, Any]] = field(default_factory=lambda: deque(maxlen=200))
     next_id: int = 1
     closed: bool = False
+    attempt: int = 1
     condition: threading.Condition = field(default_factory=threading.Condition)
 
     def publish(self, event_type: str, data: dict[str, Any]) -> dict[str, Any]:
         """Append one complete event and notify connected clients."""
         with self.condition:
-            event = {"id": self.next_id, "type": event_type, "data": data}
+            payload = {**data, "attempt": self.attempt}
+            event = {"id": self.next_id, "type": event_type, "data": payload}
             self.next_id += 1
             self.events.append(event)
             if event_type in {"complete", "failed"}:
@@ -49,7 +51,14 @@ class SessionEventStream:
     def reopen(self) -> None:
         """Allow a failed finalization stream to publish retry events."""
         with self.condition:
+            self.attempt += 1
             self.closed = False
+
+    @property
+    def last_event_id(self) -> int:
+        """Return latest published identifier without exposing deque internals."""
+        with self.condition:
+            return self.next_id - 1
 
 
 class SessionEventBroker:

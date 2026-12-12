@@ -5,7 +5,7 @@ import json
 import pytest
 
 from lingua.events import SessionEventBroker, encode_sse
-from lingua.ui import STATIC_DIRECTORY
+from lingua.voice import VoiceSessionManager, VoiceState
 
 
 def test_session_event_stream_replays_complete_events_and_closes() -> None:
@@ -19,7 +19,7 @@ def test_session_event_stream_replays_complete_events_and_closes() -> None:
     assert stream.closed
     encoded = encode_sse(first)
     assert "event: assessment_batch" in encoded
-    assert json.loads(encoded.split("data: ", 1)[1]) == {"turn_ids": [1, 2]}
+    assert json.loads(encoded.split("data: ", 1)[1]) == {"turn_ids": [1, 2], "attempt": 1}
 
 
 def test_session_event_broker_rejects_stale_or_cross_browser_access() -> None:
@@ -32,17 +32,37 @@ def test_session_event_broker_rejects_stale_or_cross_browser_access() -> None:
         broker.get("browser-a", "session-old")
 
 
-def test_factory_ui_has_persistent_toggle_and_progressive_review_contract() -> None:
-    index = (STATIC_DIRECTORY / "index.html").read_text()
-    script = (STATIC_DIRECTORY / "app.js").read_text()
-    styles = (STATIC_DIRECTORY / "styles.css").read_text()
+def test_retry_reopens_stream_with_new_attempt_and_monotonic_ids() -> None:
+    stream = SessionEventBroker().create("browser", "session")
+    failed = stream.publish("failed", {"message": "temporary"})
+    assert stream.closed
 
-    assert 'id="conversation-factory"' in index
-    assert 'id="review-factory"' in index
-    assert 'localStorage.getItem("lingua-factory-mode")' in script
-    assert "new EventSource(url)" in script
-    assert "assessment_batch" in script
-    assert "Assessment pending" in script
-    assert '#review-back").disabled = true' in script
-    assert "grid-template-columns: minmax(0, 45fr)" in styles
-    assert ".factory-body" in styles and "overflow: auto" in styles
+    stream.reopen()
+    retry = stream.publish("retry_started", {})
+    complete = stream.publish("complete", {"persisted": True})
+
+    assert retry["id"] == failed["id"] + 1
+    assert retry["data"]["attempt"] == 2
+    assert complete["data"]["attempt"] == 2
+    assert [event["type"] for event in stream.after(failed["id"])] == [
+        "retry_started",
+        "complete",
+    ]
+
+
+def test_finalization_claim_is_atomic_and_retryable() -> None:
+    manager = VoiceSessionManager()
+    lifecycle = manager.start("browser")
+    lifecycle.state = VoiceState.ASSESSING
+
+    assert manager.claim_finalization("browser", lifecycle.session_id)
+    assert not manager.claim_finalization("browser", lifecycle.session_id)
+    manager.fail_finalization("browser", lifecycle.session_id)
+    assert manager.claim_finalization("browser", lifecycle.session_id, retry=True)
+    assert not manager.claim_finalization("browser", lifecycle.session_id, retry=True)
+
+    completed = manager.finish_finalization(
+        "browser", lifecycle.session_id, {"assessment_complete": True}
+    )
+    assert completed.state == VoiceState.COMPLETED
+    assert completed.feedback == {"assessment_complete": True}

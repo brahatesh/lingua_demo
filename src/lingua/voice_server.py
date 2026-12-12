@@ -49,6 +49,7 @@ def install_voice_routes(
         try:
             state = controller.state_for(browser_id)
             lifecycle = manager.start(browser_id)
+            stream = broker.create(browser_id, lifecycle.session_id)
             outcome = await run_in_threadpool(
                 controller.start_conversation,
                 state,
@@ -58,6 +59,17 @@ def install_voice_routes(
                 lifecycle.state = VoiceState.RECOVERABLE_ERROR
                 return _payload(lifecycle, outcome.tutor_response, None, "Tutor audio failed.")
             lifecycle.state = VoiceState.TUTOR_SPEAKING
+            stream.publish(
+                "conversation_stage",
+                {
+                    "turn_event_id": "opening",
+                    "stage": "synthesis",
+                    "status": "completed",
+                    "modality": "authored_opening",
+                    "factory": outcome.factory,
+                    "timings_ms": outcome.timings_ms,
+                },
+            )
             return _payload(
                 lifecycle,
                 outcome.tutor_response,
@@ -79,8 +91,9 @@ def install_voice_routes(
         upload = form.get("audio")
         path: Path | None = None
         turn_reserved = False
+        turn_number = 0
         try:
-            manager.accept_turn(browser_id, session_id, event_id)
+            turn_number = manager.accept_turn(browser_id, session_id, event_id)
             turn_reserved = True
             if upload is None or not hasattr(upload, "read"):
                 raise SpeechError("No learner audio was received.")
@@ -90,12 +103,33 @@ def install_voice_routes(
             ) as file:
                 path = Path(file.name)
                 file.write(await upload.read())
+            stream = broker.get(browser_id, session_id)
+            audio_duration = float(form.get("audio_duration_seconds", 0) or 0)
+            amplitude_samples = [
+                max(0.0, min(1.0, float(value)))
+                for value in str(form.get("amplitude_samples", "")).split(",")
+                if value.strip()
+            ][:240]
+            stream.publish(
+                "conversation_stage",
+                {
+                    "turn_event_id": event_id,
+                    "turn_number": turn_number,
+                    "stage": "capture",
+                    "status": "completed",
+                    "modality": "voice",
+                    "audio_duration_seconds": audio_duration,
+                    "amplitude_samples": amplitude_samples,
+                },
+            )
+            emit = _conversation_emitter(stream, event_id, turn_number, "voice")
             state = controller.state_for(browser_id)
             outcome = await run_in_threadpool(
                 controller.submit_voice,
                 state,
                 str(path),
                 defer_finalization=True,
+                emit=emit,
             )
             lifecycle = manager.get(browser_id, session_id)
             if lifecycle.state != VoiceState.PROCESSING:
@@ -112,6 +146,7 @@ def install_voice_routes(
                     learner_turn_id=outcome.learner_turn_id,
                 )
             lifecycle.state = VoiceState.TUTOR_SPEAKING
+            emit("playback_ready", {"available": True})
             return _payload(
                 lifecycle,
                 outcome.tutor_response,
@@ -127,6 +162,20 @@ def install_voice_routes(
             ValueError,
         ) as error:
             if turn_reserved:
+                with suppress(ValueError):
+                    broker.get(browser_id, session_id).publish(
+                        "conversation_stage",
+                        {
+                            "turn_event_id": event_id,
+                            "turn_number": turn_number,
+                            "modality": "voice",
+                            "stage": "inference"
+                            if isinstance(error, InferenceError)
+                            else "transcription",
+                            "status": "failed",
+                            "message": str(error),
+                        },
+                    )
                 with suppress(ValueError):
                     manager.fail_processing(
                         browser_id,
@@ -145,14 +194,19 @@ def install_voice_routes(
         session_id = str(data.get("session_id", ""))
         event_id = str(data.get("event_id", ""))
         turn_reserved = False
+        turn_number = 0
         try:
-            manager.accept_turn(browser_id, session_id, event_id, is_audio=False)
+            turn_number = manager.accept_turn(browser_id, session_id, event_id, is_audio=False)
             turn_reserved = True
+            stream = broker.get(browser_id, session_id)
+            emit = _conversation_emitter(stream, event_id, turn_number, "text")
+            emit("input_ready", {"text": str(data.get("text", ""))})
             outcome = await run_in_threadpool(
                 controller.submit_text,
                 controller.state_for(browser_id),
                 str(data.get("text", "")),
                 defer_finalization=True,
+                emit=emit,
             )
             lifecycle = manager.get(browser_id, session_id)
             if lifecycle.state != VoiceState.PROCESSING:
@@ -169,6 +223,7 @@ def install_voice_routes(
                     learner_turn_id=outcome.learner_turn_id,
                 )
             lifecycle.state = VoiceState.TUTOR_SPEAKING
+            emit("playback_ready", {"available": True})
             return _payload(
                 lifecycle,
                 outcome.tutor_response,
@@ -184,6 +239,18 @@ def install_voice_routes(
             ValueError,
         ) as error:
             if turn_reserved:
+                with suppress(ValueError):
+                    broker.get(browser_id, session_id).publish(
+                        "conversation_stage",
+                        {
+                            "turn_event_id": event_id,
+                            "turn_number": turn_number,
+                            "modality": "text",
+                            "stage": "inference",
+                            "status": "failed",
+                            "message": str(error),
+                        },
+                    )
                 with suppress(ValueError):
                     manager.fail_processing(
                         browser_id,
@@ -203,17 +270,26 @@ def install_voice_routes(
                 return _completion_payload(lifecycle)
             if lifecycle.state != VoiceState.TUTOR_SPEAKING:
                 raise ValueError("Playback completion is stale or duplicated.")
+            broker.get(browser_id, session_id).publish(
+                "conversation_stage",
+                {
+                    "turn_event_id": lifecycle.current_turn_event_id,
+                    "turn_number": lifecycle.current_turn_number,
+                    "stage": "playback",
+                    "status": "completed",
+                },
+            )
             if lifecycle.awaiting_final_playback:
                 lifecycle.state = VoiceState.ASSESSING
-                lifecycle.finalization_started = True
                 stream = broker.create(browser_id, session_id)
-                stream.publish(
-                    "review_started",
-                    _review_started_payload(controller, controller.state_for(browser_id)),
-                )
-                asyncio.create_task(
-                    _finalize_progressively(controller, manager, stream, browser_id, session_id)
-                )
+                if manager.claim_finalization(browser_id, session_id):
+                    stream.publish(
+                        "review_started",
+                        _review_started_payload(controller, controller.state_for(browser_id)),
+                    )
+                    asyncio.create_task(
+                        _finalize_progressively(controller, manager, stream, browser_id, session_id)
+                    )
                 return {"session_id": session_id, "state": lifecycle.state.value}
             lifecycle.state = VoiceState.LISTENING
             return {"session_id": session_id, "state": lifecycle.state.value}
@@ -261,6 +337,16 @@ def install_voice_routes(
                 controller.state_for(browser_id),
             )
             lifecycle.state = VoiceState.TUTOR_SPEAKING
+            broker.get(browser_id, session_id).publish(
+                "conversation_stage",
+                {
+                    "turn_event_id": lifecycle.current_turn_event_id,
+                    "turn_number": lifecycle.current_turn_number,
+                    "stage": "synthesis",
+                    "status": "completed",
+                    "audio_retry": True,
+                },
+            )
             return _payload(lifecycle, "", audio_path)
         except (SpeechError, ValueError) as error:
             raise failure(error) from error
@@ -277,10 +363,11 @@ def install_voice_routes(
             state = controller.state_for(browser_id)
             await run_in_threadpool(_terminate_only, controller, state)
             stream = broker.create(browser_id, session_id)
-            stream.publish("review_started", _review_started_payload(controller, state))
-            asyncio.create_task(
-                _finalize_progressively(controller, manager, stream, browser_id, session_id)
-            )
+            if manager.claim_finalization(browser_id, session_id):
+                stream.publish("review_started", _review_started_payload(controller, state))
+                asyncio.create_task(
+                    _finalize_progressively(controller, manager, stream, browser_id, session_id)
+                )
             return {"session_id": session_id, "state": VoiceState.ASSESSING.value}
         except (SpeechError, ValueError) as error:
             raise failure(error) from error
@@ -294,7 +381,20 @@ def install_voice_routes(
             )
             if lifecycle.state == VoiceState.COMPLETED:
                 return _completion_payload(lifecycle)
-            return {"session_id": lifecycle.session_id, "state": lifecycle.state.value}
+            try:
+                stream = broker.get(lifecycle.browser_id, lifecycle.session_id)
+                event_status = {
+                    "last_event_id": stream.last_event_id,
+                    "attempt": stream.attempt,
+                }
+            except ValueError:
+                event_status = {"last_event_id": 0, "attempt": 1}
+            return {
+                "session_id": lifecycle.session_id,
+                "state": lifecycle.state.value,
+                "events": event_status,
+                "finalization_attempt": lifecycle.finalization_attempt,
+            }
         except ValueError as error:
             raise failure(error) from error
 
@@ -343,9 +443,10 @@ def install_voice_routes(
             lifecycle = manager.get(browser_id, session_id)
             if lifecycle.state != VoiceState.RECOVERABLE_ERROR:
                 raise ValueError("Finalization retry is unavailable in the current state.")
-            lifecycle.state = VoiceState.ASSESSING
             stream = broker.get(browser_id, session_id)
             stream.reopen()
+            if not manager.claim_finalization(browser_id, session_id, retry=True):
+                raise ValueError("Finalization retry is already running.")
             stream.publish("retry_started", {"message": "Retrying finalization."})
             asyncio.create_task(
                 _finalize_progressively(controller, manager, stream, browser_id, session_id)
@@ -436,6 +537,35 @@ def _review_started_payload(controller: ApplicationController, state) -> dict[st
     }
 
 
+def _conversation_emitter(stream, turn_event_id: str, turn_number: int, modality: str):
+    """Map controller boundaries to stable conversation-stage events."""
+    stage_by_event = {
+        "input_ready": "capture",
+        "transcription_complete": "transcription",
+        "inference_complete": "inference",
+        "synthesis_complete": "synthesis",
+        "playback_ready": "playback",
+    }
+
+    def emit(event_type: str, data: dict[str, object]) -> None:
+        status = "completed" if data.get("available", True) else "failed"
+        if modality == "text" and event_type == "input_ready":
+            status = "skipped"
+        stream.publish(
+            "conversation_stage",
+            {
+                "turn_event_id": turn_event_id,
+                "turn_number": turn_number,
+                "modality": modality,
+                "stage": stage_by_event[event_type],
+                "status": status,
+                **data,
+            },
+        )
+
+    return emit
+
+
 async def _finalize_progressively(
     controller: ApplicationController,
     manager: VoiceSessionManager,
@@ -451,20 +581,16 @@ async def _finalize_progressively(
             state,
             stream.publish,
         )
-        lifecycle = manager.get(browser_id, session_id)
-        lifecycle.feedback = _feedback_payload(feedback)
-        lifecycle.state = VoiceState.COMPLETED
+        completed_feedback = _feedback_payload(feedback)
+        manager.finish_finalization(browser_id, session_id, completed_feedback)
         stream.publish(
             "complete",
             {
-                "feedback": lifecycle.feedback,
+                "feedback": completed_feedback,
                 "total_post_session_ms": feedback["total_post_session_ms"],
             },
         )
     except Exception as error:  # Finalization errors must reach connected review clients.
-        try:
-            lifecycle = manager.get(browser_id, session_id)
-            lifecycle.state = VoiceState.RECOVERABLE_ERROR
-        except ValueError:
-            pass
+        with suppress(ValueError):
+            manager.fail_finalization(browser_id, session_id)
         stream.publish("failed", {"message": str(error), "retryable": True})

@@ -178,7 +178,12 @@ class ApplicationController:
             )
 
     def submit_text(
-        self, state: BrowserState, text: str, *, defer_finalization: bool = False
+        self,
+        state: BrowserState,
+        text: str,
+        *,
+        defer_finalization: bool = False,
+        emit: Callable[[str, dict[str, Any]], None] | None = None,
     ) -> TurnOutcome:
         """Process typed text through the same conversational service as voice input."""
         learner_text = text.strip()
@@ -190,6 +195,7 @@ class ApplicationController:
             InputModality.TEXT,
             {},
             defer_finalization=defer_finalization,
+            emit=emit,
         )
 
     def submit_voice(
@@ -198,6 +204,7 @@ class ApplicationController:
         audio_path: str | None,
         *,
         defer_finalization: bool = False,
+        emit: Callable[[str, dict[str, Any]], None] | None = None,
     ) -> TurnOutcome:
         """Transcribe one recording, then use the shared conversational service."""
         with self._state_lock(state):
@@ -207,6 +214,11 @@ class ApplicationController:
             "audio_preprocessing": recognition.preprocessing_ms,
             "speech_recognition": recognition.duration_ms,
         }
+        if emit:
+            emit(
+                "transcription_complete",
+                {"transcript": recognition.text, "timings_ms": timings},
+            )
         return self._process_turn(
             state,
             recognition.text,
@@ -214,6 +226,7 @@ class ApplicationController:
             timings,
             defer_finalization=defer_finalization,
             expected_session_id=expected_session_id,
+            emit=emit,
         )
 
     def state_for(self, browser_id: str) -> BrowserState:
@@ -304,6 +317,7 @@ class ApplicationController:
         *,
         defer_finalization: bool = False,
         expected_session_id: str | None = None,
+        emit: Callable[[str, dict[str, Any]], None] | None = None,
     ) -> TurnOutcome:
         with self._state_lock(state):
             session = self._require_session(state)
@@ -337,8 +351,21 @@ class ApplicationController:
                 timings["conversation_inference_and_application"] = (
                     time.perf_counter() - inference_started
                 ) * 1000
+                if emit:
+                    emit(
+                        "inference_complete",
+                        {"factory": factory, "timings_ms": dict(timings)},
+                    )
                 audio_path, synthesis_ms = self._synthesize(tutor_response)
                 timings["speech_synthesis"] = synthesis_ms
+                if emit:
+                    emit(
+                        "synthesis_complete",
+                        {
+                            "available": audio_path is not None,
+                            "timings_ms": dict(timings),
+                        },
+                    )
                 self._replace_audio(state, audio_path)
                 state.last_tutor_text = tutor_response
                 feedback = (

@@ -36,10 +36,15 @@ const state = {
   captions: localStorage.getItem("lingua-captions") !== "false",
   factoryEnabled: localStorage.getItem("lingua-factory-mode") === "true",
   factoryTurns: [],
+  factoryRecords: new Map(),
   reviewEvents: [],
   reviewSource: null,
+  seenEventIds: new Set(),
+  reviewAttempt: 1,
+  reconnectTimer: null,
   waveform: [],
   recordingStartedAt: 0,
+  recordingDuration: 0,
 };
 localStorage.setItem("lingua-browser-id", state.browserId);
 
@@ -320,24 +325,30 @@ function factoryStepper(labelsList, states) {
 }
 
 function waveformHtml(samples) {
-  const values = samples.length ? samples.slice(-48) : Array.from({length: 36}, () => 0.08);
+  const values = samples.slice(-48);
+  if (!values.length) return `<p>No captured waveform available.</p>`;
   return `<div class="waveform" aria-label="Captured audio amplitude">${values.map((value) => `<i style="height:${Math.max(8, Math.round(value * 100))}%"></i>`).join("")}</div>`;
 }
 
 function renderConversationFactory(data = null) {
   if (!state.factoryEnabled) return;
-  const previous = state.factoryTurns.at(-1);
+  const body = $("#conversation-factory .factory-body");
+  const scrollTop = body?.scrollTop || 0;
+  const expanded = new Set([...document.querySelectorAll("#conversation-factory details[open]")].map((item) => item.dataset.key));
+  const records = [...state.factoryRecords.values()];
+  const previous = records.at(-1) || state.factoryTurns.at(-1);
   const factory = data?.factory || previous?.factory || {};
   const timings = data?.timings || previous?.timings || {};
   const textInput = factory.input_modality === "text";
   const authoredOpening = factory.input_modality === "authored_opening";
   const hasTurn = Boolean(factory.generated_output);
-  const states = hasTurn
+  const turn = previous || {factory, timings, waveform: [], duration: 0};
+  const stageStatus = turn?.stages || {};
+  const states = Object.keys(stageStatus).length
+    ? [stageStatus.capture || (textInput || authoredOpening ? "skipped" : "pending"), stageStatus.transcription || (textInput || authoredOpening ? "skipped" : "pending"), stageStatus.inference || (authoredOpening ? "skipped" : "pending"), stageStatus.synthesis || "pending", stageStatus.playback || (state.voiceState === "tutor_speaking" ? "active" : "pending")]
+    : hasTurn
     ? [textInput || authoredOpening ? "skipped" : "done", textInput || authoredOpening ? "skipped" : "done", authoredOpening ? "skipped" : "done", data?.audio || state.lastAudio ? "done" : "failed", state.voiceState === "tutor_speaking" ? "active" : "done"]
     : ["pending", "pending", "pending", "done", state.voiceState === "tutor_speaking" ? "active" : "done"];
-  const latest = hasTurn ? {factory, timings, waveform: [...state.waveform], duration: state.recordingStartedAt ? (performance.now() - state.recordingStartedAt) / 1000 : 0} : null;
-  if (latest) state.factoryTurns.push(latest);
-  const turn = state.factoryTurns.at(-1);
   const input = turn?.factory || {};
   const metric = turn?.timings || {};
   $("#conversation-factory").innerHTML = `<div class="factory-header"><div class="factory-heading"><h2>AI Factory</h2><span>Live pipeline</span></div>
@@ -346,11 +357,13 @@ function renderConversationFactory(data = null) {
     <div class="factory-body">
       <article class="factory-card"><h3>Backend processing</h3><div class="factory-metric"><span>Total measured latency</span><strong>${metric.total_backend ? `${metric.total_backend.toFixed(0)} ms` : "Pending"}</strong></div></article>
       <article class="factory-card"><h3>Audio ingestion</h3><p>Input source: ${input.input_modality ? title(input.input_modality) : "Waiting"}</p>${input.input_modality === "voice" ? waveformHtml(turn.waveform) : `<p>${input.input_modality === "text" ? "Skipped for text input." : input.input_modality === "authored_opening" ? "Skipped for authored opening." : "No captured audio yet."}</p>`}<p>Duration: ${input.input_modality === "voice" ? `${turn.duration.toFixed(1)} s` : "Not applicable"}</p></article>
-      <article class="factory-card"><h3>Speech recognition</h3><p>${input.input_modality === "text" ? "Skipped for text input." : input.input_modality === "authored_opening" ? "Skipped for authored opening." : `${escapeHtml(state.data.speech_recognition_model)} · Local MLX · ${metric.speech_recognition ? `${metric.speech_recognition.toFixed(0)} ms` : "Pending"}`}</p>${data?.transcript ? `<pre>${escapeHtml(data.transcript)}</pre>` : ""}</article>
-      <article class="factory-card"><h3>Conversation inference</h3><p>${escapeHtml(title(input.provider || state.data.provider))} · ${escapeHtml(input.model || state.data.model)}</p><div class="factory-metric"><span>Inference and application</span><strong>${metric.conversation_inference_and_application ? `${metric.conversation_inference_and_application.toFixed(0)} ms` : "Pending"}</strong></div>${input.generated_output ? `<pre>${escapeHtml(input.generated_output)}</pre><details><summary>View actual model messages</summary><pre>${escapeHtml(JSON.stringify(input.model_input, null, 2))}</pre></details>` : ""}</article>
+      <article class="factory-card"><h3>Speech recognition</h3><p>${input.input_modality === "text" ? "Skipped for text input." : input.input_modality === "authored_opening" ? "Skipped for authored opening." : `${escapeHtml(state.data.speech_recognition_model)} · Local MLX · ${metric.speech_recognition ? `${metric.speech_recognition.toFixed(0)} ms` : "Pending"}`}</p>${turn?.transcript ? `<pre>${escapeHtml(turn.transcript)}</pre>` : ""}</article>
+      <article class="factory-card"><h3>Conversation inference</h3><p>${escapeHtml(title(input.provider || state.data.provider))} · ${escapeHtml(input.model || state.data.model)}</p><div class="factory-metric"><span>Inference and application</span><strong>${metric.conversation_inference_and_application ? `${metric.conversation_inference_and_application.toFixed(0)} ms` : "Pending"}</strong></div>${input.generated_output ? `<pre>${escapeHtml(input.generated_output)}</pre><details data-key="model-input"><summary>View actual model messages</summary><pre>${escapeHtml(JSON.stringify(input.model_input, null, 2))}</pre></details>` : ""}</article>
       <article class="factory-card"><h3>Speech synthesis</h3><p>${escapeHtml(state.data.speech_synthesis_model)} · Local</p><div class="factory-metric"><span>Synthesis latency</span><strong>${metric.speech_synthesis ? `${metric.speech_synthesis.toFixed(0)} ms` : "Pending"}</strong></div><p>Playback: ${state.voiceState === "tutor_speaking" ? "Playing" : state.lastAudio ? "Completed" : "Waiting"}</p></article>
       <article class="factory-card"><h3>Session controller</h3><p>State: ${escapeHtml(state.voiceState)}</p><p>Turn count: ${input.turn_count || 0}</p><p>Skill priorities: ${escapeHtml((input.skill_priorities || []).join(", ") || "None")}</p><p>Termination: ${escapeHtml(input.termination || "Continue")}</p></article>
     </div>`;
+  expanded.forEach((key) => $("#conversation-factory").querySelector(`details[data-key="${key}"]`)?.setAttribute("open", ""));
+  $("#conversation-factory .factory-body").scrollTop = scrollTop;
 }
 
 function setVoiceState(next, error = "") {
@@ -417,10 +430,14 @@ function resetConversationUi() {
   state.completionStarted = false;
   state.messages = [];
   state.factoryTurns = [];
+  state.factoryRecords.clear();
   state.reviewEvents = [];
   state.reviewSource?.close();
   state.reviewSource = null;
   state.waveform = [];
+  state.recordingDuration = 0;
+  state.seenEventIds.clear();
+  clearTimeout(state.reconnectTimer);
   state.recordingStartedAt = 0;
   state.speakingAt = 0;
   state.silenceAt = 0;
@@ -467,7 +484,11 @@ function startRecorder() {
   recorder.onstop = () => {
     const submit = state.submitRecording;
     state.submitRecording = false;
-    if (submit && chunks.length) submitAudio(new Blob(chunks, {type: recorder.mimeType}));
+    state.recordingDuration = Math.max(0, (performance.now() - state.recordingStartedAt) / 1000);
+    if (submit && chunks.length) submitAudio(new Blob(chunks, {type: recorder.mimeType}), {
+      duration: state.recordingDuration,
+      waveform: [...state.waveform],
+    });
   };
   recorder.start(100);
 }
@@ -528,13 +549,15 @@ async function play(data) {
   catch { voice.replay.hidden = false; setVoiceState("recoverable_error", "Playback blocked. Press replay."); }
 }
 
-async function submitAudio(blob) {
+async function submitAudio(blob, capture) {
   const generation = state.generation;
   const sessionId = state.sessionId;
   const form = new FormData();
   form.append("browser_id", state.browserId);
   form.append("session_id", sessionId);
   form.append("event_id", crypto.randomUUID());
+  form.append("audio_duration_seconds", capture.duration.toFixed(3));
+  form.append("amplitude_samples", capture.waveform.join(","));
   form.append("audio", blob, blob.type.includes("mp4") ? "learner.mp4" : "learner.webm");
   try {
     const data = await api("/api/voice/turn", {method: "POST", body: form});
@@ -577,6 +600,7 @@ async function startConversation(scenarioId) {
     const generation = state.generation;
     const data = await api("/api/voice/start", json("POST", {browser_id: state.browserId, scenario_id: scenarioId}));
     if (generation !== state.generation) return;
+    connectSessionEvents();
     await play(data);
   } catch (error) {
     await releaseAudio();
@@ -705,22 +729,30 @@ function reviewTranscript(feedback) {
   return list;
 }
 
-function renderPendingReview(feedback = {transcript_feedback: []}, assessedTurnIds = []) {
+function renderPendingReview(feedback = {transcript_feedback: []}, assessedTurnIds = [], failedTurnIds = []) {
   const content = $("#review-content");
+  const scrollTop = content.scrollTop;
   content.replaceChildren();
   const summary = document.createElement("section");
   summary.className = "review-summary";
   summary.innerHTML = `<p class="eyebrow">Reviewing your conversation</p><h1>Reviewing your conversation</h1><p>Validated feedback appears as each assessment batch completes.</p><div class="review-stats"><div><strong>${state.messages.filter((item) => item.role === "learner").length}</strong><span>Learner turns</span></div><div><strong>${correctionCount(feedback.transcript_feedback || [])}</strong><span>Validated corrections</span></div><div><strong>${assessedTurnIds.length}</strong><span>Assessed turns</span></div></div><h2>Conversation transcript</h2>`;
   content.append(summary, reviewTranscript(feedback));
   const assessed = new Set(assessedTurnIds);
+  const failed = new Set(failedTurnIds);
   content.querySelectorAll("li.learner[data-turn-id]").forEach((item) => {
-    if (!assessed.has(Number(item.dataset.turnId))) {
+    const turnId = Number(item.dataset.turnId);
+    if (!assessed.has(turnId)) {
       const pending = document.createElement("small");
       pending.className = "assessment-pending";
-      pending.textContent = "Assessment pending";
+      pending.textContent = failed.has(turnId) ? "Assessment failed; feedback unavailable" : "Assessment pending";
       item.querySelector(".message-bubble")?.append(pending);
     }
   });
+  const recommendations = document.createElement("section");
+  recommendations.className = "review-practice";
+  const recommendationEvent = state.reviewEvents.filter((item) => item.type === "recommendations_complete" && item.data.attempt === state.reviewAttempt).at(-1)?.data;
+  recommendations.innerHTML = `<h2>Practice this next</h2><div class="cards">${recommendationEvent ? recommendationEvent.recommendations.slice(0, 3).map((item) => `<article class="card"><span class="card-icon compass" aria-hidden="true"></span><span><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.explanation)}</p><span class="tag ${item.category}">${title(item.category)}</span></span></article>`).join("") : `<article class="factory-card"><p>Recommendations will appear after learner evidence is updated.</p><div class="pending-line"></div><div class="pending-line"></div></article>`}</div>`;
+  content.append(recommendations);
   $("#review-title").textContent = "Conversation review";
   $("#review-subtitle").textContent = "Assessment in progress";
   $("#review-back").disabled = true;
@@ -728,54 +760,152 @@ function renderPendingReview(feedback = {transcript_feedback: []}, assessedTurnI
   $("#conversation").hidden = true;
   $("#review").hidden = false;
   applyFactoryMode();
+  content.scrollTop = scrollTop;
 }
 
 function beginProgressiveReview() {
   renderPendingReview();
-  connectReviewEvents();
+  connectSessionEvents();
 }
 
-function connectReviewEvents() {
+function rememberEvent(event, eventType, data) {
+  const eventId = Number(event.lastEventId || 0);
+  if (eventId && state.seenEventIds.has(eventId)) return false;
+  if (eventId) state.seenEventIds.add(eventId);
+  if (data.attempt && data.attempt > state.reviewAttempt) {
+    state.reviewAttempt = data.attempt;
+  }
+  if (data.attempt && data.attempt < state.reviewAttempt) return false;
+  state.reviewEvents.push({id: eventId, type: eventType, data});
+  return true;
+}
+
+function applyConversationStage(data) {
+  const key = data.turn_event_id;
+  if (!key) return;
+  const record = state.factoryRecords.get(key) || {
+    id: key,
+    turnNumber: data.turn_number || 0,
+    modality: data.modality,
+    stages: {},
+    waveform: [],
+    duration: 0,
+    factory: {},
+    timings: {},
+  };
+  record.stages[data.stage] = data.status;
+  record.modality = data.modality || record.modality;
+  record.waveform = data.amplitude_samples || record.waveform;
+  record.duration = data.audio_duration_seconds ?? record.duration;
+  record.transcript = data.transcript || record.transcript;
+  record.factory = data.factory || record.factory;
+  record.timings = {...record.timings, ...(data.timings_ms || {})};
+  state.factoryRecords.set(key, record);
+  renderConversationFactory();
+}
+
+function connectSessionEvents() {
   state.reviewSource?.close();
+  const generation = state.generation;
+  const sessionId = state.sessionId;
   const url = `/api/voice/events?browser_id=${encodeURIComponent(state.browserId)}&session_id=${encodeURIComponent(state.sessionId)}`;
   const source = new EventSource(url);
   state.reviewSource = source;
+  source.addEventListener("conversation_stage", (event) => {
+    if (!requestIsCurrent(generation, sessionId, state)) return;
+    const data = JSON.parse(event.data);
+    if (rememberEvent(event, "conversation_stage", data)) applyConversationStage(data);
+  });
   const eventTypes = ["review_started", "assessment_batch", "validation_complete", "evidence_complete", "persistence_complete", "profile_complete", "recommendations_complete", "retry_started"];
   eventTypes.forEach((eventType) => source.addEventListener(eventType, (event) => {
+    if (!requestIsCurrent(generation, sessionId, state)) return;
     const data = JSON.parse(event.data);
-    state.reviewEvents.push({type: eventType, data});
+    if (!rememberEvent(event, eventType, data)) return;
     if (eventType === "assessment_batch") {
       const batches = state.reviewEvents.filter((item) => item.type === "assessment_batch");
       const latest = batches.at(-1).data;
       const assessed = batches.filter((item) => !item.data.failed).flatMap((item) => item.data.turn_ids);
-      renderPendingReview({transcript_feedback: latest.transcript_feedback || []}, assessed);
+      const failed = batches.filter((item) => item.data.failed).flatMap((item) => item.data.turn_ids);
+      renderPendingReview({transcript_feedback: latest.transcript_feedback || []}, assessed, failed);
+    } else if (eventType === "recommendations_complete") {
+      const batches = state.reviewEvents.filter((item) => item.type === "assessment_batch");
+      const latest = batches.at(-1)?.data || {};
+      const assessed = batches.filter((item) => !item.data.failed).flatMap((item) => item.data.turn_ids);
+      const failed = batches.filter((item) => item.data.failed).flatMap((item) => item.data.turn_ids);
+      renderPendingReview({transcript_feedback: latest.transcript_feedback || []}, assessed, failed);
     }
     renderReviewFactory();
   }));
   source.addEventListener("complete", async (event) => {
-    state.reviewEvents.push({type: "complete", data: JSON.parse(event.data)});
+    if (!requestIsCurrent(generation, sessionId, state)) return;
+    const data = JSON.parse(event.data);
+    if (!rememberEvent(event, "complete", data)) return;
     source.close();
-    await completeConversation(JSON.parse(event.data).feedback);
+    await completeConversation(data.feedback);
     renderReviewFactory();
   });
   source.addEventListener("failed", (event) => {
+    if (!requestIsCurrent(generation, sessionId, state)) return;
     const data = JSON.parse(event.data);
-    state.reviewEvents.push({type: "failed", data});
+    if (!rememberEvent(event, "failed", data)) return;
     source.close();
     $("#review-subtitle").textContent = `Review failed: ${data.message}`;
     $("#review-retry").hidden = !data.retryable;
     renderReviewFactory();
   });
+  source.onerror = () => {
+    if (!requestIsCurrent(generation, sessionId, state)) return;
+    $("#review-subtitle").textContent = "Connection interrupted. Recovering review…";
+    clearTimeout(state.reconnectTimer);
+    state.reconnectTimer = setTimeout(() => recoverSessionStatus(generation, sessionId), 1200);
+  };
+}
+
+async function recoverSessionStatus(generation, sessionId) {
+  if (!requestIsCurrent(generation, sessionId, state)) return;
+  try {
+    const data = await api("/api/voice/status", json("POST", {browser_id: state.browserId, session_id: sessionId}));
+    if (!requestIsCurrent(generation, sessionId, state)) return;
+    if (data.state === "completed") await completeConversation(data.feedback);
+    else if (data.state === "recoverable_error") {
+      $("#review-subtitle").textContent = "Review paused. Retry to continue.";
+      $("#review-retry").hidden = false;
+    } else connectSessionEvents();
+  } catch (error) {
+    $("#review-subtitle").textContent = "Review recovery unavailable. Return safely and try a new conversation.";
+    $("#review-back").disabled = false;
+    notify(error.message);
+  }
 }
 
 function renderReviewFactory() {
   if (!state.factoryEnabled) return;
-  const types = new Set(state.reviewEvents.map((item) => item.type));
+  const body = $("#review-factory .factory-body");
+  const scrollTop = body?.scrollTop || 0;
+  const expanded = new Set([...document.querySelectorAll("#review-factory details[open]")].map((item) => item.querySelector("summary")?.textContent));
+  const currentEvents = state.reviewEvents.filter((item) => !item.data.attempt || item.data.attempt === state.reviewAttempt);
+  const types = new Set(currentEvents.map((item) => item.type));
+  if (types.has("retry_started")) types.add("review_started");
   const failed = types.has("failed");
   const states = [types.has("review_started") ? "done" : "active", types.has("validation_complete") ? "done" : types.has("assessment_batch") ? "active" : "pending", types.has("validation_complete") ? "done" : "pending", types.has("profile_complete") ? "done" : "pending", types.has("recommendations_complete") ? "done" : "pending"];
   if (failed) states[states.findIndex((item) => item === "active") >= 0 ? states.findIndex((item) => item === "active") : 0] = "failed";
-  const cards = state.reviewEvents.map(({type: eventType, data}) => `<article class="factory-card"><h3>${title(eventType)}</h3>${eventType === "assessment_batch" ? `<p>Turns: ${data.turn_ids.join(", ")} · ${data.duration_ms.toFixed(0)} ms · ${data.failed ? "Failed" : "Validated"}</p><p>Accepted observations: ${data.observations.length}; rejected: ${data.rejected.length}</p>` : ""}<details><summary>View actual data</summary><pre>${escapeHtml(JSON.stringify(data, null, 2))}</pre></details></article>`).join("");
-  $("#review-factory").innerHTML = `<div class="factory-header"><div class="factory-heading"><h2>AI Factory</h2><span>Assessment pipeline</span></div>${factoryStepper(["Transcript", "Assess", "Validate", "Profile", "Recommend"], states)}<div class="factory-status"><span>${failed ? "Finalization failed" : types.has("complete") ? "Complete" : "Processing"}</span><span>${state.reviewEvents.length} events</span></div></div><div class="factory-body">${cards || `<article class="factory-card"><h3>Session transcript</h3><p>Collecting transcript.</p><div class="pending-line"></div></article>`}</div>`;
+  const latest = (type) => currentEvents.filter((item) => item.type === type).at(-1)?.data;
+  const batches = currentEvents.filter((item) => item.type === "assessment_batch");
+  const assessment = batches.length ? `<article class="factory-card"><h3>Linguistic assessment</h3>${batches.map((item) => `<p>Turns ${item.data.turn_ids.join(", ")}: ${item.data.failed ? "Failed" : `${item.data.observations.length} validated observations`} · ${item.data.duration_ms.toFixed(0)} ms</p>`).join("")}<details><summary>Model inputs and structured outputs</summary><pre>${escapeHtml(JSON.stringify(batches.map((item) => ({model_input: item.data.model_input, structured_output: item.data.structured_output})), null, 2))}</pre></details></article>` : "";
+  const evidence = latest("evidence_complete");
+  const validation = evidence ? `<article class="factory-card"><h3>Evidence validation</h3><p>${evidence.mastery_events.length} independent mastery events from ${evidence.decisions.length} evidence decisions.</p><details><summary>Evidence decisions</summary><pre>${escapeHtml(JSON.stringify(evidence, null, 2))}</pre></details></article>` : "";
+  const profile = latest("profile_complete");
+  const profileCard = profile ? `<article class="factory-card"><h3>Learner profile update</h3>${profile.skills.map((skill) => `<p><strong>${escapeHtml(skill.name)}</strong>: ${skill.previous_mastery === null ? "insufficient" : `${Math.round(skill.previous_mastery * 100)}%`} to ${skill.updated_mastery === null ? "insufficient" : `${Math.round(skill.updated_mastery * 100)}%`} · evidence ${skill.previous_evidence} to ${skill.updated_evidence}</p><div class="bar"><span style="width:${skill.updated_mastery === null ? 8 : Math.round(skill.updated_mastery * 100)}%"></span></div>`).join("") || "<p>No mastery estimate changed.</p>"}<details><summary>Scoring calculations</summary><pre>${escapeHtml(JSON.stringify(profile, null, 2))}</pre></details></article>` : "";
+  const recommendations = latest("recommendations_complete");
+  const recommendationCard = recommendations ? `<article class="factory-card"><h3>Recommendation ranking</h3>${recommendations.recommendations.map((item, index) => `<p><strong>${index + 1}. ${escapeHtml(item.title)}</strong> · score ${item.score.toFixed(3)}<br>${escapeHtml(item.explanation)}</p>`).join("")}<details><summary>Ranking factors</summary><pre>${escapeHtml(JSON.stringify(recommendations, null, 2))}</pre></details></article>` : "";
+  const persistence = latest("persistence_complete");
+  const persistenceCard = persistence ? `<article class="factory-card"><h3>Persistence</h3><p>${persistence.inserted ? "Session and evidence committed." : "Existing session retained without duplicate writes."}</p><details><summary>Persistence timings</summary><pre>${escapeHtml(JSON.stringify(persistence, null, 2))}</pre></details></article>` : "";
+  const cards = assessment + validation + profileCard + recommendationCard + persistenceCard;
+  $("#review-factory").innerHTML = `<div class="factory-header"><div class="factory-heading"><h2>AI Factory</h2><span>Assessment pipeline</span></div>${factoryStepper(["Transcript", "Assess", "Validate", "Profile", "Recommend"], states)}<div class="factory-status"><span>${failed ? "Finalization failed" : types.has("complete") ? "Complete" : "Processing"}</span><span>${currentEvents.length} events</span></div></div><div class="factory-body">${cards || `<article class="factory-card"><h3>Session transcript</h3><p>Collecting transcript.</p><div class="pending-line"></div></article>`}</div>`;
+  $("#review-factory").querySelectorAll("details").forEach((item) => {
+    if (expanded.has(item.querySelector("summary")?.textContent)) item.open = true;
+  });
+  $("#review-factory .factory-body").scrollTop = scrollTop;
 }
 
 async function completeConversation(feedback) {
@@ -783,7 +913,8 @@ async function completeConversation(feedback) {
   state.completionStarted = true;
   setVoiceState("completed");
   await releaseAudio();
-  await refreshDashboard();
+  try { await refreshDashboard(); }
+  catch (error) { notify(`Review complete. Dashboard refresh failed: ${error.message}`); }
   const uniqueCorrections = correctionCount(feedback.transcript_feedback);
   const assessed = feedback.assessed_turn_ids?.length || 0;
   const coverage = feedback.turns ? Math.round((assessed / feedback.turns) * 100) : 0;
@@ -815,7 +946,7 @@ $("#review-retry").addEventListener("click", async () => {
     await api("/api/voice/finalize-retry", json("POST", {browser_id: state.browserId, session_id: state.sessionId}));
     $("#review-retry").hidden = true;
     $("#review-subtitle").textContent = "Retrying assessment";
-    connectReviewEvents();
+    connectSessionEvents();
   } catch (error) { notify(error.message); }
 });
 
@@ -851,7 +982,14 @@ async function restoreSession() {
     }
     else {
       await setupAudio();
-      if (data.state === "recoverable_error") setVoiceState("recoverable_error", "Session restored. Choose Continue or Replay.");
+      if (data.state === "recoverable_error" && data.finalization_attempt > 0) {
+        await releaseAudio();
+        renderPendingReview();
+        $("#review-subtitle").textContent = "Review paused. Retry to continue.";
+        $("#review-retry").hidden = false;
+        connectSessionEvents();
+      }
+      else if (data.state === "recoverable_error") setVoiceState("recoverable_error", "Session restored. Choose Continue or Replay.");
       else if (data.state === "tutor_speaking") setVoiceState("recoverable_error", "Session restored during playback. Replay tutor audio.");
       else if (data.state === "processing") setVoiceState("recoverable_error", "Session is still finishing. Refresh status or end conversation.");
       else setVoiceState("listening");

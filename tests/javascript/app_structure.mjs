@@ -46,9 +46,9 @@ test("conversation and review use constrained internal scroll regions", () => {
   assert.match(styles, /\.conversation-stage\s*{[^}]*height:\s*100%[^}]*min-height:\s*0/s);
   assert.match(styles, /\.conversation-stage:has\(> details\[open\]\)/);
   assert.match(styles, /\.conversation-stage > \.text-form\s*{\s*grid-row:\s*9/);
-  assert.match(styles, /\.conversation details\[open\][^}]*grid-template-rows:\s*auto minmax\(0, 1fr\)/);
-  assert.match(styles, /\.conversation details\[open\]::details-content[^}]*min-height:\s*0[^}]*overflow:\s*hidden/s);
-  assert.match(styles, /\.conversation details ol[^}]*overflow-y:\s*auto/s);
+  assert.match(styles, /#transcript\[open\][^}]*grid-template-rows:\s*auto minmax\(0, 1fr\)/);
+  assert.match(styles, /#transcript\[open\]::details-content[^}]*min-height:\s*0[^}]*overflow:\s*hidden/s);
+  assert.match(styles, /#transcript ol[^}]*overflow-y:\s*auto/s);
   assert.match(styles, /\.review-content\s*{[^}]*height:\s*100%[^}]*min-height:\s*0[^}]*margin:\s*0 auto[^}]*overflow-y:\s*auto/s);
   assert.match(script, /scrollIntoView\(\{block: "nearest"\}\)/);
   assert.match(script, /voice\.messages\.scrollTop = 0/);

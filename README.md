@@ -100,7 +100,8 @@ Enable AI Factory Mode in Settings. The conversation and review screens then use
 and technical panels. Factory cards show actual models, inputs, validated outputs, stage timings,
 controller decisions, mastery changes, recommendation calculations, and persistence status. Typed
 turns explicitly skip capture and speech recognition. The preference stays in browser storage and
-is disabled by default.
+is disabled by default. Conversation boundaries use the same session event stream as review.
+Connection recovery and bounded retry do not repeat successful assessment batches.
 Overlapping errors share one safe highlight while retaining each individual correction below it.
 Processed voice transcripts are preserved and cannot be edited retroactively. If recognition is
 wrong, use text input for the intended next response; do not use text input to improve spoken grammar.
