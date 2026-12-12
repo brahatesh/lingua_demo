@@ -38,6 +38,7 @@ def test_profile_create_update_switch_and_recommendations(tmp_path):
                 "primary_language": "French",
                 "level": "A1",
                 "primary_goal": "travel",
+                "secondary_goals": ["professional_communication", "social_conversations"],
             },
         )
         assert first.status_code == 200
@@ -52,10 +53,15 @@ def test_profile_create_update_switch_and_recommendations(tmp_path):
                 "primary_language": "French",
                 "level": "A2",
                 "primary_goal": "travel",
+                "secondary_goals": ["professional_communication", "social_conversations"],
             },
         )
         assert updated.status_code == 200
         assert updated.json()["learner"]["level"] == "A2"
+        assert updated.json()["learner"]["secondary_goals"] == [
+            "professional_communication",
+            "social_conversations",
+        ]
 
         second = client.post(
             "/api/profiles",

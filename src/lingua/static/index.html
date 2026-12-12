@@ -9,31 +9,35 @@
 <body>
   <div id="app" class="app-shell">
     <aside class="sidebar">
-      <button id="profile-trigger" class="profile-trigger" aria-expanded="false">
-        <span class="avatar">🙂</span><span><strong id="sidebar-name">Learner</strong><small id="sidebar-level">Choose profile</small></span><span>⌄</span>
+      <button id="profile-trigger" class="profile-trigger" aria-expanded="false" aria-haspopup="menu">
+        <span class="avatar" aria-hidden="true">A</span>
+        <span><strong id="sidebar-name">Learner</strong><small id="sidebar-level">Choose profile</small></span>
+        <span aria-hidden="true">⌄</span>
       </button>
-      <div id="profile-menu" class="profile-menu" hidden>
-        <button data-dialog="profile-dialog">👤 Profile</button>
-        <button data-dialog="settings-dialog">⚙ Settings</button>
-        <button data-dialog="switch-dialog">⇄ Switch profile</button>
-        <button data-dialog="create-dialog">＋ Create profile</button>
+      <div id="profile-menu" class="profile-menu" role="menu" hidden>
+        <button role="menuitem" data-dialog="profile-dialog">Profile</button>
+        <button role="menuitem" data-dialog="settings-dialog">Settings</button>
+        <button role="menuitem" data-dialog="switch-dialog">Switch profile</button>
+        <button role="menuitem" data-dialog="create-dialog">Create profile</button>
         <small>Your learner data stays on this device.</small>
       </div>
       <a class="brand" href="#learn">lingua.</a>
       <nav aria-label="Primary">
-        <a href="#learn" data-page="learn"><span>⌂</span> Learn</a>
-        <a href="#speak" data-page="speak"><span>▣</span> Speak</a>
-        <a href="#practice" data-page="practice"><span>☑</span> Practice</a>
-        <a href="#progress" data-page="progress"><span>▥</span> Progress</a>
+        <a href="#learn" data-page="learn"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v9h-6v-6H9v6H3z"/></svg>Learn</a>
+        <a href="#speak" data-page="speak"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16v12H9l-5 4zm3 4h10M7 12h7"/></svg>Speak</a>
+        <a href="#practice" data-page="practice"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m7 12 3 3 7-8"/></svg>Practice</a>
+        <a href="#progress" data-page="progress"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 20v-6M12 20V9M19 20V4"/></svg>Progress</a>
       </nav>
       <small class="prototype-note">Local AI learning prototype</small>
     </aside>
     <main>
       <header class="topbar">
         <strong>🇬🇧 English</strong>
-        <div class="gamification" title="Illustrative UI data; not learner metrics"><span>🔥 3</span><span>⭐ 120 XP</span><span id="top-level" class="level-pill">A1</span></div>
+        <div class="gamification" title="Illustrative UI data; not learner metrics">
+          <span>3 day streak</span><span>120 illustrative XP</span><span id="top-level" class="level-pill">A1</span>
+        </div>
       </header>
-      <div id="notice" class="notice" role="status" hidden></div>
+      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
       <section id="learn" class="page"></section>
       <section id="speak" class="page" hidden></section>
       <section id="practice" class="page" hidden></section>
@@ -41,26 +45,42 @@
     </main>
   </div>
 
-  <section id="conversation" class="conversation" hidden>
-    <header><button id="conversation-close" aria-label="End and close conversation">×</button><div><strong id="conversation-title"></strong><small id="conversation-subtitle"></small></div><span class="level-pill">Live</span></header>
+  <section id="conversation" class="conversation" aria-labelledby="conversation-title" hidden>
+    <header>
+      <button id="conversation-close" aria-label="End conversation">×</button>
+      <div><strong id="conversation-title"></strong><small id="conversation-subtitle"></small></div>
+      <span class="level-pill">Live</span>
+    </header>
     <div class="conversation-stage">
-      <div id="character-avatar" class="character-avatar">🙂</div><h2 id="character-name"></h2>
-      <div id="voice-orb" class="voice-orb" data-state="idle"><span>🎙</span></div>
-      <h2 id="voice-status">Ready to listen</h2><p id="voice-caption">Start when you are ready.</p><p id="voice-error" class="error" role="alert"></p>
-      <div class="round-controls"><button id="mute-button" disabled>🎙</button><button id="replay-button" hidden>↻</button></div>
+      <div id="character-avatar" class="character-avatar" aria-hidden="true"></div>
+      <h2 id="character-name"></h2>
+      <div id="voice-orb" class="voice-orb" data-state="idle" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg></div>
+      <h2 id="voice-status">Ready to listen</h2>
+      <p id="voice-caption" class="voice-caption">Start when you are ready.</p>
+      <p id="voice-error" class="error" role="alert"></p>
+      <div class="round-controls">
+        <button id="mute-button" disabled aria-label="Mute microphone">Mic</button>
+        <button id="replay-button" hidden aria-label="Replay tutor audio">Replay</button>
+        <button id="recover-button" hidden>Continue</button>
+      </div>
       <details id="transcript"><summary>Transcript and captions</summary><ol id="voice-messages"></ol></details>
-      <form id="text-form" class="text-form"><input id="text-input" placeholder="Type instead" disabled><button disabled>Send</button></form>
+      <form id="text-form" class="text-form"><label class="sr-only" for="text-input">Type learner response</label><input id="text-input" placeholder="Type instead" disabled><button disabled>Send</button></form>
     </div>
     <footer><span>Feedback appears when you finish.</span><button id="end-button" class="danger" disabled>End conversation</button></footer>
     <audio id="voice-player"></audio>
   </section>
 
-  <dialog id="review-dialog" class="review-dialog"><button class="dialog-close" aria-label="Close">×</button><div id="review-content"></div><button class="primary wide dialog-close">Back to learning</button></dialog>
-  <dialog id="settings-dialog"><button class="dialog-close">×</button><h2>Settings</h2><p>Customize your learning experience.</p><form id="settings-form" class="form"></form></dialog>
-  <dialog id="profile-dialog"><button class="dialog-close">×</button><h2>Edit profile</h2><form id="profile-form" class="form"></form></dialog>
-  <dialog id="create-dialog"><button class="dialog-close">×</button><h2>Create learner</h2><form id="create-form" class="form"></form></dialog>
-  <dialog id="switch-dialog"><button class="dialog-close">×</button><h2>Switch learner</h2><p>Choose a local profile.</p><div id="profile-list"></div></dialog>
-  <dialog id="availability-dialog"><button class="dialog-close">×</button><h2>Coming soon</h2><p>Structured lesson execution is outside this prototype. Recommendation is ready for review.</p></dialog>
+  <section id="review" class="review" aria-labelledby="review-title" hidden>
+    <header><div><strong id="review-title">Conversation complete</strong><small id="review-subtitle"></small></div></header>
+    <div id="review-content" class="review-content"></div>
+    <footer><button id="review-back" class="primary wide">Back to learning</button></footer>
+  </section>
+
+  <dialog id="settings-dialog"><button class="dialog-close" aria-label="Close">×</button><h2>Settings</h2><p>Customize your learning experience.</p><form id="settings-form" class="form"></form></dialog>
+  <dialog id="profile-dialog"><button class="dialog-close" aria-label="Close">×</button><h2>Edit profile</h2><form id="profile-form" class="form"></form></dialog>
+  <dialog id="create-dialog"><button class="dialog-close" aria-label="Close">×</button><h2>Create learner</h2><form id="create-form" class="form"></form></dialog>
+  <dialog id="switch-dialog"><button class="dialog-close" aria-label="Close">×</button><h2>Switch learner</h2><p>Choose a local profile.</p><div id="profile-list"></div></dialog>
+  <dialog id="availability-dialog"><button class="dialog-close" aria-label="Close">×</button><h2>Coming soon</h2><p>Structured lesson execution is outside this prototype. Recommendation is ready for review.</p></dialog>
 
   <script src="/static/transcript_rendering.js"></script>
   <script type="module" src="/static/app.js"></script>

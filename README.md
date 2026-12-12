@@ -88,8 +88,10 @@ Choose a scenario on Speak and allow microphone access. Local browser voice
 activity detection automatically submits speech after a level-aware pause. Tutor playback is
 automatic, and listening resumes only after the browser reports playback completion. Mute, End
 Conversation, captions/transcript, playback recovery, and typed fallback remain available. Progress
-and Recommended Lessons refresh when their tabs open. After local assessment, the existing
-transcript expands and marks confirmed error spans with deterministic suggested corrections.
+and Recommended Lessons refresh when their tabs open. Active conversations fit within one desktop
+viewport, and browser refresh attempts to synchronize any current server session. After local
+assessment, a dedicated review page shows the complete chronological transcript and marks confirmed
+error spans with deterministic suggested corrections.
 Overlapping errors share one safe highlight while retaining each individual correction below it.
 Processed voice transcripts are preserved and cannot be edited retroactively. If recognition is
 wrong, use text input for the intended next response; do not use text input to improve spoken grammar.
@@ -145,7 +147,7 @@ python scripts/evaluate_voice_refinement.py
 - Speech evaluation currently uses synthetic Kokoro audio. No varied-accent human recordings or
   human listening study were available.
 - Browser microphone permissions, autoplay, and physical speaker playback require manual checks.
-- Decorative emoji avatars and scenario icons are prototype artwork, not a final illustration set.
+- Character avatars are lightweight authored SVG illustrations, not production artwork.
 - Browser voice activity detection uses fixed engineering thresholds. It is not a clinical or
   empirically optimized detector and may need adjustment for unusually noisy rooms.
 - Character-first prompting does not guarantee topic memory or factual consistency on every model
