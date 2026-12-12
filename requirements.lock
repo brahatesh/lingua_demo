@@ -26,6 +26,7 @@ filelock==4.5.0
 fsspec==2026.9.0
 gradio==6.33.0
 gradio_client==2.7.2
+groq==1.7.0
 groovy==0.1.2
 h11==0.16.0
 hf-gradio==0.4.1
