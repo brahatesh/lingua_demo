@@ -2,7 +2,6 @@
 
 from collections import defaultdict
 
-from lingua.evidence import observation_key
 from lingua.models import (
     LearnerTurn,
     ObservationOutcome,
@@ -17,30 +16,59 @@ def build_transcript_feedback(
     observations: list[SkillObservation],
     turns: list[LearnerTurn],
     taxonomy: dict[str, SkillDefinition],
-    decisions: dict[tuple[int, str, int, int, str], str | None],
 ) -> list[TranscriptTurnFeedback]:
     """Create corrections without changing learner text or performing inference.
 
-    Only mastery-eligible incorrect observations enter learner-facing feedback. Exact
-    learner-turn association and evidence spans are checked again at this boundary.
-    Overlapping spans retain individual mappings but do not produce a combined rewrite.
+    Transcript eligibility is independent from mastery-event eligibility. Every distinct,
+    grounded incorrect observation with a usable correction is retained. Contradictory spans
+    are excluded. Overlapping spans retain individual mappings but do not produce a combined
+    rewrite.
     """
     turns_by_id = {turn.turn_id: turn for turn in turns}
     turn_text = {turn_id: turn.learner_response for turn_id, turn in turns_by_id.items()}
-    grouped: dict[int, list[SkillObservation]] = defaultdict(list)
+    eligible: list[SkillObservation] = []
+    seen: set[tuple[int, str, int, int, str, str]] = set()
     for observation in observations:
         text = turn_text.get(observation.turn_id)
+        duplicate_key = (
+            observation.turn_id,
+            observation.skill_id,
+            observation.start,
+            observation.end,
+            observation.evidence,
+            observation.correction or "",
+        )
         if (
             observation.outcome != ObservationOutcome.INCORRECT
             or not observation.correction
             or observation.skill_id not in taxonomy
-            or decisions.get(observation_key(observation)) is not None
             or text is None
             or not 0 <= observation.start < observation.end <= len(text)
             or text[observation.start : observation.end] != observation.evidence
+            or duplicate_key in seen
         ):
             continue
-        grouped[observation.turn_id].append(observation)
+        seen.add(duplicate_key)
+        eligible.append(observation)
+
+    by_span: dict[tuple[int, int, int], list[SkillObservation]] = defaultdict(list)
+    for observation in observations:
+        by_span[(observation.turn_id, observation.start, observation.end)].append(observation)
+
+    unresolved_spans: set[tuple[int, int, int]] = set()
+    for span, items in by_span.items():
+        outcomes = {item.outcome for item in items}
+        corrections = {
+            item.correction for item in items if item.outcome == ObservationOutcome.INCORRECT
+        }
+        if len(outcomes) > 1 or len(corrections) > 1:
+            unresolved_spans.add(span)
+
+    grouped: dict[int, list[SkillObservation]] = defaultdict(list)
+    for observation in eligible:
+        span = (observation.turn_id, observation.start, observation.end)
+        if span not in unresolved_spans:
+            grouped[observation.turn_id].append(observation)
 
     feedback: list[TranscriptTurnFeedback] = []
     for turn_id, items in sorted(grouped.items()):

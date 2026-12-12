@@ -222,12 +222,6 @@ class TutorService:
         )
         all_turns = [turn.turn_id for turn in session.state.learner_turns]
         ended = session.ended_at or datetime.now(UTC)
-        decisions, _ = aggregate_evidence(
-            session.observations,
-            session.state.learner_turns,
-            session.session_id,
-            ended,
-        )
         result = SessionResult(
             scenario_id=session.state.scenario_id,
             level=session.level,
@@ -239,7 +233,6 @@ class TutorService:
                 session.observations,
                 session.state.learner_turns,
                 self.taxonomy,
-                decisions,
             ),
             outcome_counts=observation_counts(session.observations),
             representative_corrections=[

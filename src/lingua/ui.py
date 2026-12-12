@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Sequence
+from pathlib import Path
 
 from lingua.app import ApplicationController, BrowserState
 from lingua.config import Settings
@@ -54,8 +55,11 @@ VOICE_HTML = """
 </section>
 """
 
+TRANSCRIPT_RENDERER_JS = Path(__file__).with_name("transcript_rendering.js").read_text()
+
 VOICE_JS = r"""
 () => {
+    /* TRANSCRIPT_RENDERER */
     const q = (s) => document.querySelector(s);
     const wait = setInterval(() => {
         if (!q('#voice-start') || q('#voice-start').dataset.bound) return;
@@ -167,85 +171,34 @@ VOICE_JS = r"""
             A2: config().a2,
             B1: config().b1
         }[level()] || 1400);
-        const appendMarkedText = (parent, textValue, spans, startKey, endKey, className) => {
-            const characters = Array.from(textValue);
-            let cursor = 0;
-            for (const span of spans) {
-                const begin = span[startKey], finish = span[endKey];
-                if (!Number.isInteger(begin) || !Number.isInteger(finish) || begin < cursor || finish > characters.length || begin >= finish) {
-                    throw new Error('Invalid transcript correction span.');
-                }
-                parent.appendChild(document.createTextNode(characters.slice(cursor, begin).join('')));
-                const mark = document.createElement('mark');
-                mark.className = className;
-                mark.textContent = characters.slice(begin, finish).join('');
-                parent.appendChild(mark);
-                cursor = finish;
-            }
-            parent.appendChild(document.createTextNode(characters.slice(cursor).join('')));
-        };
-        const annotateTranscript = (feedback) => {
-            messages.querySelectorAll('.assessment-feedback,.assessment-note').forEach(node => node.remove());
-            const correctionsByTurn = new Map((feedback.transcript_feedback || []).map(item => [String(item.turn_id), item]));
-            const assessed = new Set((feedback.assessed_turn_ids || []).map(String));
-            const unassessed = new Set((feedback.unassessed_turn_ids || []).map(String));
-            for (const entry of messages.querySelectorAll('li.learner[data-turn-id]')) {
-                const turnId = entry.dataset.turnId;
-                const original = entry.dataset.originalText || '';
-                const item = correctionsByTurn.get(turnId);
-                entry.replaceChildren(document.createTextNode('You: '));
-                if (item) {
-                    const valid = item.corrections.every(correction => Array.from(original).slice(correction.start, correction.end).join('') === correction.evidence);
-                    if (!valid || item.original_response !== original) throw new Error('Transcript evidence no longer matches learner response.');
-                    appendMarkedText(entry, original, item.corrections, 'start', 'end', 'transcript-error');
-                    const box = document.createElement('div');
-                    box.className = 'assessment-feedback';
-                    if (item.suggested_response) {
-                        const label = document.createElement('p');
-                        label.className = 'feedback-label';
-                        label.textContent = 'Suggested correction:';
-                        const corrected = document.createElement('p');
-                        appendMarkedText(corrected, item.suggested_response, item.corrections, 'replacement_start', 'replacement_end', 'transcript-fix');
-                        box.append(label, corrected);
-                    } else {
-                        const note = document.createElement('p');
-                        note.textContent = 'Corrections overlap. Review each suggestion separately.';
-                        box.appendChild(note);
-                    }
-                    for (const correction of item.corrections) {
-                        const mapping = document.createElement('p');
-                        mapping.className = 'mapping';
-                        mapping.textContent = `${correction.skill_name}: ${correction.evidence} → ${correction.correction}`;
-                        box.appendChild(mapping);
-                    }
-                    if (item.input_modality === 'voice') {
-                        const voiceNote = document.createElement('p');
-                        voiceNote.className = 'assessment-note';
-                        voiceNote.textContent = 'Corrections apply to recognized transcript, not pronunciation.';
-                        box.appendChild(voiceNote);
-                    }
-                    entry.insertAdjacentElement('afterend', box);
-                } else {
-                    entry.appendChild(document.createTextNode(original));
-                    const note = document.createElement('div');
-                    note.className = 'assessment-note';
-                    if (unassessed.has(turnId)) note.textContent = 'Not assessed because this assessment batch did not complete.';
-                    else if (assessed.has(turnId)) note.textContent = 'No errors identified in this assessment.';
-                    if (note.textContent) entry.insertAdjacentElement('afterend', note);
-                }
-            }
-            transcriptDetails.open = true;
-        };
+        const transcriptRenderer = createTranscriptRenderer({
+            document,
+            messages,
+            transcriptDetails,
+            logger: console
+        });
         const showFeedback = (f) => {
             if (!f) return;
             const correctionCount = (f.transcript_feedback || []).reduce((total, item) => total + item.corrections.length, 0);
             const coverage = f.assessment_complete ? '' : ` Assessment incomplete: ${f.unassessed_turn_ids.length} turn(s) not assessed.`;
             caption.textContent = `${f.turns} turns complete. ${correctionCount} confirmed correction(s).${coverage} Next: ${f.lessons.join(', ')||'continue practice'}.`;
+            let annotation;
             try {
-                annotateTranscript(f);
-            } catch {
-                error.textContent = 'Conversation completed, but transcript annotations could not be displayed.';
+                annotation = transcriptRenderer.annotateTranscript(f);
+            } catch (exception) {
+                console.error('Transcript annotation pass failed.', {
+                    turnCount: f.turns,
+                    correctionGroups: (f.transcript_feedback || []).length,
+                    operation: 'annotate transcript',
+                    exception
+                });
+                annotation = {annotated: 0, failed: Math.max(f.turns || 0, 1)};
                 transcriptDetails.open = true;
+            }
+            if (annotation.failed && annotation.annotated) {
+                error.textContent = 'Conversation completed. Some transcript annotations could not be displayed.';
+            } else if (annotation.failed) {
+                error.textContent = 'Conversation completed, but transcript annotations could not be displayed.';
             }
         };
         const play = async (data) => {
@@ -667,6 +620,7 @@ VOICE_JS = r"""
     }, 100)
 }
 """
+VOICE_JS = VOICE_JS.replace("    /* TRANSCRIPT_RENDERER */", TRANSCRIPT_RENDERER_JS)
 
 
 def build_app(controller: ApplicationController | None = None):

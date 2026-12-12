@@ -85,6 +85,7 @@ automatic, and listening resumes only after the browser reports playback complet
 Conversation, captions/transcript, playback recovery, and typed fallback remain available. Progress
 and Recommended Lessons refresh when their tabs open. After local assessment, the existing
 transcript expands and marks confirmed error spans with deterministic suggested corrections.
+Overlapping errors share one safe highlight while retaining each individual correction below it.
 Processed voice transcripts are preserved and cannot be edited retroactively. If recognition is
 wrong, use text input for the intended next response; do not use text input to improve spoken grammar.
 

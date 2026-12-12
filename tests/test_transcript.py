@@ -1,9 +1,6 @@
 """Tests for deterministic learner transcript correction construction."""
 
-from datetime import UTC, datetime
-
 from lingua.content import load_taxonomy
-from lingua.evidence import aggregate_evidence
 from lingua.models import LearnerTurn, ObservationOutcome, SkillObservation
 from lingua.transcript import build_transcript_feedback
 
@@ -39,9 +36,8 @@ def observation(
 
 
 def feedback(turns: list[LearnerTurn], observations: list[SkillObservation]):
-    """Run evidence decisions before transcript construction."""
-    decisions, _ = aggregate_evidence(observations, turns, "session", datetime.now(UTC))
-    return build_transcript_feedback(observations, turns, load_taxonomy(), decisions)
+    """Build learner-facing transcript feedback."""
+    return build_transcript_feedback(observations, turns, load_taxonomy())
 
 
 def test_single_error_keeps_original_and_builds_suggestion() -> None:
@@ -121,6 +117,28 @@ def test_overlapping_corrections_keep_mappings_but_skip_combined_sentence() -> N
     assert result[0].suggested_response is None
     assert len(result[0].corrections) == 2
     assert all(item.replacement_start is None for item in result[0].corrections)
+
+
+def test_distinct_same_skill_errors_are_not_limited_by_mastery_policy() -> None:
+    learner_turn = turn(1, "I goed home and buyed food")
+    observations = [
+        observation(1, "past_tense", "goed", "went", 2, 6),
+        observation(1, "past_tense", "buyed", "bought", 16, 21),
+    ]
+
+    result = feedback([learner_turn], observations)
+
+    assert result[0].suggested_response == "I went home and bought food"
+    assert [item.evidence for item in result[0].corrections] == ["goed", "buyed"]
+
+
+def test_exact_duplicates_are_removed_and_conflicting_corrections_are_excluded() -> None:
+    learner_turn = turn(1, "I goed home")
+    duplicate = observation(1, "past_tense", "goed", "went", 2, 6)
+    conflict = observation(1, "sentence_structure", "goed", "had gone", 2, 6)
+
+    assert len(feedback([learner_turn], [duplicate, duplicate])[0].corrections) == 1
+    assert feedback([learner_turn], [duplicate, conflict]) == []
 
 
 def test_html_like_text_remains_plain_payload_content() -> None:

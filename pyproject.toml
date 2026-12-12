@@ -40,6 +40,9 @@ lingua-ui = "lingua.ui:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/lingua"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"src/lingua/transcript_rendering.js" = "lingua/transcript_rendering.js"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
