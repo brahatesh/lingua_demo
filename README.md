@@ -4,7 +4,8 @@ Lingua is a voice and text English-learning prototype for an AI/ML for Leaders a
 Five everyday scenarios support A1, A2, and B1 instructional levels. Groq generates conversation
 by default; local Ollama remains available. Local Qwen assessment runs only after termination.
 Persistent profiles, conservative skill estimates, progress, and deterministic structured lesson
-recommendations appear in a Gradio learner application and remain available in the terminal app.
+recommendations appear in a responsive FastAPI-served learner application and remain available in
+the terminal app.
 
 ## Requirements
 
@@ -78,8 +79,12 @@ ollama serve
 lingua-ui
 ```
 
-The UI binds to loopback and disables public sharing. Use Profile to create or select a learner.
-Choose a scenario, press Start Conversation once, and allow microphone access. Local browser voice
+The UI binds to loopback. Use the top-left avatar to create, select, or edit a learner. Learn shows
+personalized recommendations, Speak contains all five scenarios, Practice groups actual lesson
+recommendations, and Progress presents stored statistics and evidence-aware mastery. XP, streak,
+and weekly-goal elements are labeled illustrative and are not persisted.
+
+Choose a scenario on Speak and allow microphone access. Local browser voice
 activity detection automatically submits speech after a level-aware pause. Tutor playback is
 automatic, and listening resumes only after the browser reports playback completion. Mute, End
 Conversation, captions/transcript, playback recovery, and typed fallback remain available. Progress
@@ -140,6 +145,7 @@ python scripts/evaluate_voice_refinement.py
 - Speech evaluation currently uses synthetic Kokoro audio. No varied-accent human recordings or
   human listening study were available.
 - Browser microphone permissions, autoplay, and physical speaker playback require manual checks.
+- Decorative emoji avatars and scenario icons are prototype artwork, not a final illustration set.
 - Browser voice activity detection uses fixed engineering thresholds. It is not a clinical or
   empirically optimized detector and may need adjustment for unusually noisy rooms.
 - Character-first prompting does not guarantee topic memory or factual consistency on every model

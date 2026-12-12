@@ -41,7 +41,7 @@ from lingua.speech import (
     SpeechSynthesizer,
     normalize_speech_text,
 )
-from lingua.ui import VOICE_JS, build_app
+from lingua.ui import STATIC_DIRECTORY, build_app
 from lingua.voice import VoiceSessionManager, VoiceState
 from lingua.voice_server import _completion_payload, _feedback_payload
 
@@ -499,20 +499,17 @@ def test_automatic_completion_feedback_is_idempotent_and_keeps_turn_id(tmp_path,
     assert payload["transcript_feedback"][0]["turn_id"] == 1
 
 
-def test_gradio_application_builds():
-    gr = pytest.importorskip("gradio")
+def test_fastapi_application_builds():
+    fastapi = pytest.importorskip("fastapi")
     application = build_app()
 
-    assert isinstance(application, gr.Blocks)
-    assert len(application.fns) >= 8
-    assert any(
-        getattr(component, "elem_id", None) == "voice-browser-id"
-        for component in application.blocks.values()
-    )
-    assert "messages.innerHTML" not in VOICE_JS
-    assert "textContent" in VOICE_JS
-    assert "Array.from" in VOICE_JS
-    assert "messages.replaceChildren()" in VOICE_JS
+    assert isinstance(application, fastapi.FastAPI)
+    paths = {route.path for route in application.routes}
+    assert {"/", "/api/bootstrap", "/api/dashboard", "/api/voice/start"} <= paths
+    script = (STATIC_DIRECTORY / "app.js").read_text()
+    assert "messages.innerHTML" not in script
+    assert "textContent" in script
+    assert "replaceChildren()" in script
 
 
 def test_voice_lifecycle_rejects_duplicate_stale_and_playback_audio():

@@ -22,7 +22,6 @@ dev = [
 ]
 voice = [
     "fastapi==0.167.0",
-    "gradio==6.33.0",
     "misaki==0.7.4",
     "mlx-audio==0.6.10",
     "mlx-whisper==0.4.3",
@@ -42,6 +41,7 @@ packages = ["src/lingua"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "src/lingua/transcript_rendering.js" = "lingua/transcript_rendering.js"
+"src/lingua/static" = "lingua/static"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -59,8 +59,6 @@ ignore = ["D203", "D213"]
 "tests/**" = ["D"]
 # Preserve manually authored prompt text verbatim; source-string wrapping would alter content.
 "src/lingua/prompts.py" = ["E501"]
-# Embedded CSS/JavaScript and nested Gradio layout contexts are kept readable in their native form.
-"src/lingua/ui.py" = ["E501", "SIM117"]
 
 [tool.ruff.format]
 quote-style = "double"
