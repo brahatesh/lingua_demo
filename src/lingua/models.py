@@ -283,6 +283,8 @@ class AssessmentBatchResult(StrictModel):
     duration_ms: float = Field(ge=0)
     prompt_tokens: int = Field(ge=0)
     generated_tokens: int = Field(ge=0)
+    model_input: list[dict[str, str]] = Field(default_factory=list)
+    structured_output: str = ""
     failed: bool = False
     error: str | None = None
 

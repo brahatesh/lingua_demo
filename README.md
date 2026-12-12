@@ -5,7 +5,7 @@ Five everyday scenarios support A1, A2, and B1 instructional levels. Groq genera
 by default; local Ollama remains available. Local Qwen assessment runs only after termination.
 Persistent profiles, conservative skill estimates, progress, and deterministic structured lesson
 recommendations appear in a responsive FastAPI-served learner application and remain available in
-the terminal app.
+the terminal app. Optional AI Factory Mode shows actual conversation and assessment pipeline data.
 
 ## Requirements
 
@@ -92,6 +92,15 @@ and Recommended Lessons refresh when their tabs open. Active conversations fit w
 viewport, and browser refresh attempts to synchronize any current server session. After local
 assessment, a dedicated review page shows the complete chronological transcript and marks confirmed
 error spans with deterministic suggested corrections.
+The review opens immediately after final tutor playback. Assessment batches then add validated
+corrections progressively. Back to Learning remains disabled until persistence completes. Failed
+finalization provides a bounded retry without repeating completed assessment or persistence work.
+
+Enable AI Factory Mode in Settings. The conversation and review screens then use independent learner
+and technical panels. Factory cards show actual models, inputs, validated outputs, stage timings,
+controller decisions, mastery changes, recommendation calculations, and persistence status. Typed
+turns explicitly skip capture and speech recognition. The preference stays in browser storage and
+is disabled by default.
 Overlapping errors share one safe highlight while retaining each individual correction below it.
 Processed voice transcripts are preserved and cannot be edited retroactively. If recognition is
 wrong, use text input for the intended next response; do not use text input to improve spoken grammar.
@@ -147,6 +156,8 @@ python scripts/evaluate_voice_refinement.py
 - Speech evaluation currently uses synthetic Kokoro audio. No varied-accent human recordings or
   human listening study were available.
 - Browser microphone permissions, autoplay, and physical speaker playback require manual checks.
+- AI Factory telemetry is session-scoped and retained only in a bounded in-memory buffer. Restarting
+  the server removes active event recovery data.
 - Character avatars are lightweight authored SVG illustrations, not production artwork.
 - Browser voice activity detection uses fixed engineering thresholds. It is not a clinical or
   empirically optimized detector and may need adjustment for unusually noisy rooms.

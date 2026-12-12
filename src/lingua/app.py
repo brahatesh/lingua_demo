@@ -5,8 +5,10 @@ from __future__ import annotations
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from lingua.config import Settings
 from lingua.database import LearnerDatabase
@@ -47,6 +49,7 @@ class TurnOutcome:
     feedback: dict[str, object] | None = None
     conversation_completed: bool = False
     learner_turn_id: int | None = None
+    factory: dict[str, object] = field(default_factory=dict)
 
 
 class ApplicationController:
@@ -163,6 +166,15 @@ class ApplicationController:
                 audio_path=audio_path,
                 status="Ready for your response.",
                 timings_ms={"speech_synthesis": synthesis_ms},
+                factory={
+                    "input_modality": "authored_opening",
+                    "provider": "authored",
+                    "model": "none",
+                    "generated_output": opening,
+                    "skill_priorities": state.session.personalized_focus,
+                    "turn_count": 0,
+                    "termination": None,
+                },
             )
 
     def submit_text(
@@ -212,13 +224,17 @@ class ApplicationController:
             raise ValueError("Browser session is unavailable. Select the learner again.")
         return state
 
-    def finalize_completed(self, state: BrowserState) -> dict[str, object]:
+    def finalize_completed(
+        self,
+        state: BrowserState,
+        emit: Callable[[str, dict[str, Any]], None] | None = None,
+    ) -> dict[str, object]:
         """Finalize a completed conversation after final tutor playback."""
         with self._state_lock(state):
             session = self._require_session(state)
             if not session.state.completed:
                 raise ValueError("Conversation has not ended.")
-            return self._finalize(state, session)
+            return self._finalize(state, session, emit)
 
     def end_conversation(self, state: BrowserState) -> dict[str, object]:
         """Terminate, assess, persist, and summarize one active conversation."""
@@ -228,6 +244,14 @@ class ApplicationController:
                 with self._service() as service:
                     service.terminate(session)
             return self._finalize(state, session)
+
+    def terminate_conversation(self, state: BrowserState) -> None:
+        """Terminate active conversation without starting post-session work."""
+        with self._state_lock(state):
+            session = self._require_session(state)
+            if not session.state.completed:
+                with self._service() as service:
+                    service.terminate(session)
 
     def replay_audio(self, state: BrowserState) -> str:
         """Return or regenerate tutor audio without conversation inference."""
@@ -298,6 +322,18 @@ class ApplicationController:
                     tutor_response = service.process_turn(
                         session, learner_text, input_modality=modality
                     )
+                    factory = {
+                        "input_modality": modality.value,
+                        "provider": self.settings.conversation_provider,
+                        "model": self.settings.conversation_model,
+                        "model_input": service.llm.last_conversation_messages,
+                        "generated_output": tutor_response,
+                        "skill_priorities": session.personalized_focus,
+                        "turn_count": len(session.state.learner_turns),
+                        "termination": session.state.termination_reason.value
+                        if session.state.termination_reason
+                        else None,
+                    }
                 timings["conversation_inference_and_application"] = (
                     time.perf_counter() - inference_started
                 ) * 1000
@@ -321,16 +357,24 @@ class ApplicationController:
                     feedback=feedback,
                     conversation_completed=session.state.completed,
                     learner_turn_id=session.state.learner_turns[-1].turn_id,
+                    factory=factory,
                 )
             finally:
                 state.busy = False
 
-    def _finalize(self, state: BrowserState, session: LearnerSession) -> dict[str, object]:
+    def _finalize(
+        self,
+        state: BrowserState,
+        session: LearnerSession,
+        emit: Callable[[str, dict[str, Any]], None] | None = None,
+    ) -> dict[str, object]:
         if state.finalized_session_id == session.session_id and state.final_feedback is not None:
             return state.final_feedback
         started = time.perf_counter()
         with self._inference_lock, self._service() as service:
-            result = service.finalize_profile_session(session)
+            learner_before = service.database.get_learner(session.learner_id)
+            profiles_before = service.personalization.skill_profiles(learner_before)
+            result = service.finalize_profile_session(session, emit)
             learner = service.database.get_learner(session.learner_id)
             profiles = service.personalization.skill_profiles(learner)
             priorities = sorted(
@@ -341,6 +385,47 @@ class ApplicationController:
                 ),
             )[:3]
             recommendations = service.personalization.recommendations(learner)
+        if emit:
+            before = {item.skill_id: item for item in profiles_before}
+            emit(
+                "profile_complete",
+                {
+                    "skills": [
+                        {
+                            "skill_id": item.skill_id,
+                            "name": item.name,
+                            "previous_mastery": before[item.skill_id].mastery,
+                            "updated_mastery": item.mastery,
+                            "previous_evidence": before[item.skill_id].eligible_events,
+                            "updated_evidence": item.eligible_events,
+                            "priority_score": item.priority_score,
+                            "priority_components": item.priority_components,
+                        }
+                        for item in profiles
+                        if (
+                            item.eligible_events != before[item.skill_id].eligible_events
+                            or item.mastery != before[item.skill_id].mastery
+                        )
+                    ]
+                },
+            )
+            emit(
+                "recommendations_complete",
+                {
+                    "recommendations": [
+                        {
+                            "id": item.lesson.lesson_id,
+                            "title": item.lesson.title,
+                            "category": item.recommendation_class.value,
+                            "score": item.score,
+                            "score_components": item.score_components,
+                            "target_skills": item.target_skills,
+                            "explanation": item.explanation,
+                        }
+                        for item in recommendations
+                    ]
+                },
+            )
         feedback = {
             "result": result,
             "priorities": priorities,

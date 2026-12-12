@@ -1,7 +1,9 @@
 """Shared scenario conversation and post-session assessment pipeline."""
 
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import Any
 
 from lingua.assessment import observation_counts
 from lingua.config import Settings
@@ -190,7 +192,11 @@ class TutorService:
         """Honor explicit learner termination without conversation inference."""
         self.controller.terminate(session)
 
-    def assess_session(self, session: LearnerSession) -> None:
+    def assess_session(
+        self,
+        session: LearnerSession,
+        emit: Callable[[str, dict[str, Any]], None] | None = None,
+    ) -> None:
         """Run assessment only after termination, preserving successful batches."""
         if not session.state.completed:
             raise ValueError("cannot assess an active conversation")
@@ -199,21 +205,51 @@ class TutorService:
         turns = session.state.learner_turns
         size = self.settings.assessment_batch_size
         for start in range(0, len(turns), size):
-            batch = self.llm.assess_batch(
-                session, self._scenario(session), turns[start : start + size]
-            )
+            batch_turns = turns[start : start + size]
+            batch = self.llm.assess_batch(session, self._scenario(session), batch_turns)
             session.assessment_batches.append(batch)
             if not batch.failed:
                 session.observations.extend(batch.observations)
                 session.naturalness_suggestions.extend(batch.naturalness_suggestions)
+            if emit:
+                emit(
+                    "assessment_batch",
+                    {
+                        "batch_index": len(session.assessment_batches),
+                        "turn_ids": batch.turn_ids,
+                        "failed": batch.failed,
+                        "error": batch.error,
+                        "duration_ms": batch.duration_ms,
+                        "model": self.settings.assessment_model,
+                        "model_input": batch.model_input,
+                        "structured_output": batch.structured_output,
+                        "observations": [
+                            item.model_dump(mode="json") for item in batch.observations
+                        ],
+                        "transcript_feedback": [
+                            item.model_dump(mode="json")
+                            for item in build_transcript_feedback(
+                                session.observations,
+                                session.state.learner_turns,
+                                self.taxonomy,
+                            )
+                        ],
+                        "rejected": batch.rejected_observations,
+                        "naturalness_suggestions": batch.naturalness_suggestions,
+                    },
+                )
         session.state.post_session_assessed = True
 
-    def result(self, session: LearnerSession) -> SessionResult:
+    def result(
+        self,
+        session: LearnerSession,
+        emit: Callable[[str, dict[str, Any]], None] | None = None,
+    ) -> SessionResult:
         """Build coverage-aware session summary after assessment."""
         if not session.state.completed or session.state.termination_reason is None:
             raise ValueError("session is not complete")
         if not session.state.post_session_assessed:
-            self.assess_session(session)
+            self.assess_session(session, emit)
         assessed = sorted(
             turn_id
             for batch in session.assessment_batches
@@ -252,11 +288,26 @@ class TutorService:
         )
         return result
 
-    def finalize_profile_session(self, session: LearnerSession) -> SessionResult:
+    def finalize_profile_session(
+        self,
+        session: LearnerSession,
+        emit: Callable[[str, dict[str, Any]], None] | None = None,
+    ) -> SessionResult:
         """Assess and transactionally persist a profile session exactly once."""
         if not self.database or not self.personalization:
             raise RuntimeError("profile persistence is not configured")
-        result = self.result(session)
+        result = self.result(session, emit)
+        if emit:
+            emit(
+                "validation_complete",
+                {
+                    "accepted": len(session.observations),
+                    "rejected": sum(
+                        len(batch.rejected_observations) for batch in session.assessment_batches
+                    ),
+                    "assessment_complete": result.assessment_complete,
+                },
+            )
         observed_at = session.ended_at or datetime.now(UTC)
         with measured("evidence_aggregation", session.timings_ms):
             decisions, events = aggregate_evidence(
@@ -264,6 +315,17 @@ class TutorService:
                 session.state.learner_turns,
                 session.session_id,
                 observed_at,
+            )
+        if emit:
+            emit(
+                "evidence_complete",
+                {
+                    "decisions": [
+                        {"observation_key": list(key), "exclusion_reason": reason}
+                        for key, reason in decisions.items()
+                    ],
+                    "mastery_events": [item.model_dump(mode="json") for item in events],
+                },
             )
         with measured("database_persistence", session.timings_ms):
             inserted = self.database.finalize_session(
@@ -293,6 +355,14 @@ class TutorService:
                     session_id=session.session_id,
                     error=str(error),
                 )
+        if emit:
+            emit(
+                "persistence_complete",
+                {
+                    "inserted": inserted,
+                    "timings_ms": session.timings_ms,
+                },
+            )
         return result
 
     def _scenario(self, session: LearnerSession) -> ScenarioDefinition:

@@ -173,6 +173,8 @@ def _bootstrap_payload(controller: ApplicationController, state: BrowserState) -
         },
         "provider": settings.conversation_provider,
         "model": settings.conversation_model,
+        "speech_recognition_model": settings.speech_recognition_model,
+        "speech_synthesis_model": settings.speech_synthesis_model,
         "privacy": _privacy_text(settings.conversation_provider),
     }
     if state.learner_id:

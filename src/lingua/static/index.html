@@ -46,7 +46,7 @@
   </div>
 
   <section id="conversation" class="conversation" aria-labelledby="conversation-title" hidden>
-    <header>
+    <div class="learner-panel"><header>
       <button id="conversation-close" aria-label="End conversation">×</button>
       <div><strong id="conversation-title"></strong><small id="conversation-subtitle"></small></div>
       <span class="level-pill">Live</span>
@@ -66,14 +66,16 @@
       <details id="transcript"><summary>Transcript and captions</summary><ol id="voice-messages"></ol></details>
       <form id="text-form" class="text-form"><label class="sr-only" for="text-input">Type learner response</label><input id="text-input" placeholder="Type instead" disabled><button disabled>Send</button></form>
     </div>
-    <footer><span>Feedback appears when you finish.</span><button id="end-button" class="danger" disabled>End conversation</button></footer>
+    <footer><span>Feedback appears when you finish.</span><button id="end-button" class="danger" disabled>End conversation</button></footer></div>
+    <aside id="conversation-factory" class="factory-panel" aria-label="Conversation AI Factory"></aside>
     <audio id="voice-player"></audio>
   </section>
 
   <section id="review" class="review" aria-labelledby="review-title" hidden>
-    <header><div><strong id="review-title">Conversation complete</strong><small id="review-subtitle"></small></div></header>
+    <div class="learner-panel"><header><div><strong id="review-title">Conversation complete</strong><small id="review-subtitle"></small></div></header>
     <div id="review-content" class="review-content"></div>
-    <footer><button id="review-back" class="primary wide">Back to learning</button></footer>
+    <footer><button id="review-back" class="primary wide">Back to learning</button><button id="review-retry" class="secondary" hidden>Retry review</button></footer></div>
+    <aside id="review-factory" class="factory-panel" aria-label="Review AI Factory"></aside>
   </section>
 
   <dialog id="settings-dialog"><button class="dialog-close" aria-label="Close">×</button><h2>Settings</h2><p>Customize your learning experience.</p><form id="settings-form" class="form"></form></dialog>
@@ -83,6 +85,6 @@
   <dialog id="availability-dialog"><button class="dialog-close" aria-label="Close">×</button><h2>Coming soon</h2><p>Structured lesson execution is outside this prototype. Recommendation is ready for review.</p></dialog>
 
   <script src="/static/transcript_rendering.js"></script>
-  <script type="module" src="/static/app.js"></script>
+  <script type="module" src="/static/app.js?v=5"></script>
 </body>
 </html>

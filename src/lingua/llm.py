@@ -98,6 +98,7 @@ class LocalLLMClient:
         self.last_conversation_marker = False
         self.last_validation_failures = 0
         self.last_premature_termination_prevented = False
+        self.last_conversation_messages: list[dict[str, str]] = []
 
     def converse(
         self,
@@ -107,6 +108,7 @@ class LocalLLMClient:
     ) -> ConversationOutput:
         """Generate one validated tutor response with bounded exceptional retries."""
         messages = self._conversation_messages(session, scenario, corrective_guidance)
+        self.last_conversation_messages = [dict(message) for message in messages]
         self.last_conversation_usage = []
         self.last_validation_failures = 0
         last_error: Exception | None = None
@@ -161,6 +163,7 @@ class LocalLLMClient:
         started = time.perf_counter()
         usage: list[dict[str, int | float]] = []
         last_error: Exception | None = None
+        last_output = ""
         for attempt in range(self.settings.assessment_retries + 1):
             response: Any = None
             try:
@@ -179,6 +182,7 @@ class LocalLLMClient:
                         },
                     )
                 generated = GeneratedBatchAssessment.model_validate_json(response.message.content)
+                last_output = response.message.content
                 observations, rejected = validate_batch(generated, turns, self.taxonomy)
                 usage.append(self._metadata(response))
                 return AssessmentBatchResult(
@@ -190,9 +194,16 @@ class LocalLLMClient:
                     duration_ms=(time.perf_counter() - started) * 1000,
                     prompt_tokens=sum(int(item["prompt_tokens"]) for item in usage),
                     generated_tokens=sum(int(item["generated_tokens"]) for item in usage),
+                    model_input=[
+                        {"role": "system", "content": ASSESSMENT_SYSTEM_PROMPT},
+                        {"role": "user", "content": prompt},
+                    ],
+                    structured_output=last_output,
                 )
             except (ollama.ResponseError, ValidationError, ValueError) as error:
                 last_error = error
+                if response is not None:
+                    last_output = str(response.message.content)
                 usage.append(self._metadata(response))
                 prompt += f"\nPrevious output invalid: {error}. Return only valid JSON."
         return AssessmentBatchResult(
@@ -204,6 +215,11 @@ class LocalLLMClient:
             duration_ms=(time.perf_counter() - started) * 1000,
             prompt_tokens=sum(int(item["prompt_tokens"]) for item in usage),
             generated_tokens=sum(int(item["generated_tokens"]) for item in usage),
+            model_input=[
+                {"role": "system", "content": ASSESSMENT_SYSTEM_PROMPT},
+                {"role": "user", "content": prompt},
+            ],
+            structured_output=last_output,
             failed=True,
             error=str(last_error),
         )
