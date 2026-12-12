@@ -329,7 +329,10 @@ function addMessage(role, content, turnId = null) {
   const message = {role, content, turnId};
   state.messages.push(message);
   renderMessage(voice.messages, message);
-  if (role === "tutor" && state.captions) voice.caption.textContent = content;
+  if (role === "tutor" && state.captions) {
+    voice.caption.textContent = content;
+    voice.caption.scrollTop = 0;
+  }
   persistSession();
 }
 
@@ -348,6 +351,9 @@ function renderMessage(container, message, index = scenarioIndex()) {
   bubble.textContent = message.content;
   item.append(avatar, bubble);
   container.append(item);
+  if (container === voice.messages && voice.transcript.open) {
+    requestAnimationFrame(() => item.scrollIntoView({block: "nearest"}));
+  }
 }
 
 function resetConversationUi() {
@@ -360,7 +366,10 @@ function resetConversationUi() {
   state.silenceAt = 0;
   state.onsetAt = 0;
   voice.messages.replaceChildren();
+  voice.messages.scrollTop = 0;
+  voice.caption.scrollTop = 0;
   voice.transcript.open = false;
+  $("#review-content").scrollTop = 0;
   voice.replay.hidden = true;
   voice.recover.hidden = true;
   voice.player.pause();
@@ -603,6 +612,13 @@ async function endConversation() {
 }
 voice.end.addEventListener("click", endConversation);
 $("#conversation-close").addEventListener("click", endConversation);
+voice.transcript.addEventListener("toggle", () => {
+  if (voice.transcript.open) {
+    requestAnimationFrame(() => {
+      voice.messages.scrollTop = voice.messages.scrollHeight;
+    });
+  }
+});
 
 function reviewTranscript(feedback) {
   const list = document.createElement("ol");
@@ -647,6 +663,7 @@ async function completeConversation(feedback) {
   $("#review-subtitle").textContent = feedback.assessment_complete ? "Assessment complete" : "Partial assessment retained";
   $("#conversation").hidden = true;
   $("#review").hidden = false;
+  content.scrollTop = 0;
   state.sessionId = null;
   persistSession();
 }
