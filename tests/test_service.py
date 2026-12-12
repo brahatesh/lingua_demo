@@ -15,6 +15,7 @@ class FakeLLM:
         self.conversation_calls = 0
         self.assessment_calls = 0
         self.fail_second_batch = False
+        self.fail_all_batches = False
         self.output_complete = False
         self.responses: list[ConversationOutput] = []
 
@@ -37,7 +38,7 @@ class FakeLLM:
     ) -> AssessmentBatchResult:
         self.assessment_calls += 1
         ids = [turn.turn_id for turn in turns]  # type: ignore[attr-defined]
-        failed = self.fail_second_batch and self.assessment_calls == 2
+        failed = self.fail_all_batches or (self.fail_second_batch and self.assessment_calls == 2)
         observations = (
             []
             if failed
@@ -93,6 +94,25 @@ def test_post_session_batches_and_partial_coverage() -> None:
     assert result.unassessed_turn_ids == [3, 4]
     assert not result.assessment_complete
     assert result.assessment_duration_ms == 10
+
+
+def test_completely_failed_assessment_keeps_all_turns_unassessed() -> None:
+    fake = FakeLLM()
+    fake.fail_all_batches = True
+    service = TutorService(Settings(assessment_batch_size=1), fake)  # type: ignore[arg-type]
+    session = service.start_session("id", "Spanish", "A2", "travel", "restaurant")
+    service.opening_message(session)
+    service.process_turn(session, "Hello")
+    service.terminate(session)
+
+    result = service.result(session)
+    repeated = service.result(session)
+
+    assert result.assessed_turn_ids == []
+    assert result.unassessed_turn_ids == [1]
+    assert not result.assessment_complete
+    assert repeated == result
+    assert fake.assessment_calls == 1
 
 
 def test_natural_explicit_stop_skips_conversation_inference() -> None:

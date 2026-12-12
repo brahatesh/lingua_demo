@@ -28,6 +28,7 @@ from lingua.models import (
 )
 from lingua.observability import log_event, measured
 from lingua.personalization import PersonalizationEngine
+from lingua.transcript import build_transcript_feedback
 
 
 class TutorService:
@@ -221,6 +222,12 @@ class TutorService:
         )
         all_turns = [turn.turn_id for turn in session.state.learner_turns]
         ended = session.ended_at or datetime.now(UTC)
+        decisions, _ = aggregate_evidence(
+            session.observations,
+            session.state.learner_turns,
+            session.session_id,
+            ended,
+        )
         result = SessionResult(
             scenario_id=session.state.scenario_id,
             level=session.level,
@@ -228,6 +235,12 @@ class TutorService:
             conversation_duration_ms=(ended - session.started_at).total_seconds() * 1000,
             termination_reason=session.state.termination_reason,
             observations=session.observations,
+            transcript_feedback=build_transcript_feedback(
+                session.observations,
+                session.state.learner_turns,
+                self.taxonomy,
+                decisions,
+            ),
             outcome_counts=observation_counts(session.observations),
             representative_corrections=[
                 f"{item.evidence} -> {item.correction}"
@@ -240,7 +253,10 @@ class TutorService:
             assessment_complete=len(assessed) == len(all_turns),
             assessment_duration_ms=sum(batch.duration_ms for batch in session.assessment_batches),
         )
-        log_event("session_completion", **result.model_dump(mode="json", exclude={"observations"}))
+        log_event(
+            "session_completion",
+            **result.model_dump(mode="json", exclude={"observations", "transcript_feedback"}),
+        )
         return result
 
     def finalize_profile_session(self, session: LearnerSession) -> SessionResult:

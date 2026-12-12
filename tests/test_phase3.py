@@ -41,8 +41,9 @@ from lingua.speech import (
     SpeechSynthesizer,
     normalize_speech_text,
 )
-from lingua.ui import build_app
+from lingua.ui import VOICE_JS, build_app
 from lingua.voice import VoiceSessionManager, VoiceState
+from lingua.voice_server import _completion_payload, _feedback_payload
 
 NOW = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
 
@@ -400,6 +401,8 @@ def test_application_text_fallback_replay_boundaries_and_persistence(tmp_path, m
     feedback = controller.end_conversation(state)
     assert feedback["result"].assessment_complete
     assert calls["assessment"] == 1
+    assert controller.end_conversation(state) is feedback
+    assert calls["assessment"] == 1
     assert controller.dashboard(state)["summary"]["completed_conversations"] == 1
     with pytest.raises(ValueError, match="End the active conversation"):
         active = BrowserState(learner_id=learner.learner_id, session=state.session)
@@ -437,6 +440,65 @@ def test_application_provider_failure_restores_turn_and_busy_state(tmp_path, mon
     assert len(state.session.messages) == 1
 
 
+def test_automatic_completion_feedback_is_idempotent_and_keeps_turn_id(tmp_path, monkeypatch):
+    settings = Settings(database_path=str(tmp_path / "automatic.db"))
+    controller = ApplicationController(
+        settings,
+        synthesizer=SpeechSynthesizer(settings, SynthesisBackend()),
+    )
+    state = BrowserState()
+    controller.create_learner(state, "Ana", "Spanish", "A2", LearningGoal.TRAVEL.value)
+    controller.start_conversation(state, "restaurant")
+    calls = {"conversation": 0, "assessment": 0}
+
+    def converse(self, session, scenario, corrective_guidance=None):
+        calls["conversation"] += 1
+        return ConversationOutput(
+            tutor_response="Thank you. Enjoy your meal.",
+            requested_termination=True,
+        )
+
+    def assess(self, session, scenario, turns):
+        calls["assessment"] += 1
+        return AssessmentBatchResult(
+            turn_ids=[1],
+            observations=[
+                SkillObservation(
+                    turn_id=1,
+                    skill_id="past_tense",
+                    outcome="incorrect",
+                    evidence="goed",
+                    correction="went",
+                    start=2,
+                    end=6,
+                )
+            ],
+            naturalness_suggestions=[],
+            rejected_observations=[],
+            attempts=1,
+            duration_ms=1,
+            prompt_tokens=1,
+            generated_tokens=1,
+        )
+
+    monkeypatch.setattr(LocalLLMClient, "converse", converse)
+    monkeypatch.setattr(LocalLLMClient, "assess_batch", assess)
+
+    outcome = controller.submit_text(state, "I goed home", defer_finalization=True)
+    first = controller.finalize_completed(state)
+    second = controller.finalize_completed(state)
+
+    assert outcome.conversation_completed
+    assert outcome.learner_turn_id == 1
+    assert first is second
+    assert calls == {"conversation": 1, "assessment": 1}
+    assert first["result"].transcript_feedback[0].suggested_response == "I went home"
+    payload = _feedback_payload(first)
+    assert payload["assessed_turn_ids"] == [1]
+    assert payload["unassessed_turn_ids"] == []
+    assert payload["transcript_feedback"][0]["turn_id"] == 1
+
+
 def test_gradio_application_builds():
     gr = pytest.importorskip("gradio")
     application = build_app()
@@ -447,6 +509,10 @@ def test_gradio_application_builds():
         getattr(component, "elem_id", None) == "voice-browser-id"
         for component in application.blocks.values()
     )
+    assert "messages.innerHTML" not in VOICE_JS
+    assert "textContent" in VOICE_JS
+    assert "Array.from" in VOICE_JS
+    assert "messages.replaceChildren()" in VOICE_JS
 
 
 def test_voice_lifecycle_rejects_duplicate_stale_and_playback_audio():
@@ -484,6 +550,9 @@ def test_voice_lifecycle_rejects_duplicate_stale_and_playback_audio():
         {VoiceState.ASSESSING},
         VoiceState.COMPLETED,
     )
+    lifecycle.feedback = {"turns": 1}
+    assert manager.request_end("browser", lifecycle.session_id) is lifecycle
+    assert _completion_payload(lifecycle)["feedback"] == {"turns": 1}
 
     # A completed conversation can now be replaced.
     replacement = manager.start("browser")

@@ -83,7 +83,8 @@ Choose a scenario, press Start Conversation once, and allow microphone access. L
 activity detection automatically submits speech after a level-aware pause. Tutor playback is
 automatic, and listening resumes only after the browser reports playback completion. Mute, End
 Conversation, captions/transcript, playback recovery, and typed fallback remain available. Progress
-and Recommended Lessons refresh when their tabs open.
+and Recommended Lessons refresh when their tabs open. After local assessment, the existing
+transcript expands and marks confirmed error spans with deterministic suggested corrections.
 Processed voice transcripts are preserved and cannot be edited retroactively. If recognition is
 wrong, use text input for the intended next response; do not use text input to improve spoken grammar.
 
@@ -133,7 +134,8 @@ python scripts/evaluate_voice_refinement.py
 - Deterministic evidence filtering limits known inflation paths but cannot guarantee linguistic
   correctness.
 - Whisper may normalize learner grammar or misrecognize accented speech. Transcript assessment does
-  not measure pronunciation and can affect mastery evidence.
+  not measure pronunciation and can affect mastery evidence. Inline corrections apply to recognized
+  text and are not exhaustive proof that an assessed response is otherwise error-free.
 - Speech evaluation currently uses synthetic Kokoro audio. No varied-accent human recordings or
   human listening study were available.
 - Browser microphone permissions, autoplay, and physical speaker playback require manual checks.

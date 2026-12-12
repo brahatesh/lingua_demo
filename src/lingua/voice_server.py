@@ -96,6 +96,7 @@ def install_voice_routes(
                     None,
                     "Tutor text is ready, but speech synthesis failed. Retry playback.",
                     transcript=outcome.transcript,
+                    learner_turn_id=outcome.learner_turn_id,
                 )
             lifecycle.state = VoiceState.TUTOR_SPEAKING
             return _payload(
@@ -103,6 +104,7 @@ def install_voice_routes(
                 outcome.tutor_response,
                 outcome.audio_path,
                 transcript=outcome.transcript,
+                learner_turn_id=outcome.learner_turn_id,
                 timings=outcome.timings_ms,
             )
         except (
@@ -150,6 +152,7 @@ def install_voice_routes(
                     None,
                     "Tutor text is ready, but speech synthesis failed. Retry playback.",
                     transcript=outcome.transcript,
+                    learner_turn_id=outcome.learner_turn_id,
                 )
             lifecycle.state = VoiceState.TUTOR_SPEAKING
             return _payload(
@@ -157,6 +160,7 @@ def install_voice_routes(
                 outcome.tutor_response,
                 outcome.audio_path,
                 transcript=outcome.transcript,
+                learner_turn_id=outcome.learner_turn_id,
                 timings=outcome.timings_ms,
             )
         except (
@@ -180,6 +184,8 @@ def install_voice_routes(
         session_id = str(data.get("session_id", ""))
         try:
             lifecycle = manager.get(browser_id, session_id)
+            if lifecycle.state == VoiceState.COMPLETED:
+                return _completion_payload(lifecycle)
             if lifecycle.state != VoiceState.TUTOR_SPEAKING:
                 raise ValueError("Playback completion is stale or duplicated.")
             if lifecycle.awaiting_final_playback:
@@ -189,12 +195,9 @@ def install_voice_routes(
                     controller.finalize_completed,
                     controller.state_for(browser_id),
                 )
+                lifecycle.feedback = _feedback_payload(feedback)
                 lifecycle.state = VoiceState.COMPLETED
-                return {
-                    "session_id": session_id,
-                    "state": lifecycle.state.value,
-                    "feedback": _feedback_payload(feedback),
-                }
+                return _completion_payload(lifecycle)
             lifecycle.state = VoiceState.LISTENING
             return {"session_id": session_id, "state": lifecycle.state.value}
         except (SpeechError, ValueError) as error:
@@ -252,17 +255,28 @@ def install_voice_routes(
         session_id = str(data.get("session_id", ""))
         try:
             lifecycle = manager.request_end(browser_id, session_id)
-            feedback = await run_in_threadpool(
-                controller.end_conversation,
-                controller.state_for(browser_id),
-            )
+            if lifecycle.feedback is None:
+                feedback = await run_in_threadpool(
+                    controller.end_conversation,
+                    controller.state_for(browser_id),
+                )
+                lifecycle.feedback = _feedback_payload(feedback)
             lifecycle.state = VoiceState.COMPLETED
-            return {
-                "session_id": session_id,
-                "state": lifecycle.state.value,
-                "feedback": _feedback_payload(feedback),
-            }
+            return _completion_payload(lifecycle)
         except (SpeechError, ValueError) as error:
+            raise failure(error) from error
+
+    @app.post("/api/voice/status")
+    async def voice_status(request: Request):
+        data = await request.json()
+        try:
+            lifecycle = manager.get(
+                str(data.get("browser_id", "")), str(data.get("session_id", ""))
+            )
+            if lifecycle.state == VoiceState.COMPLETED:
+                return _completion_payload(lifecycle)
+            return {"session_id": lifecycle.session_id, "state": lifecycle.state.value}
+        except ValueError as error:
             raise failure(error) from error
 
 
@@ -273,6 +287,7 @@ def _payload(
     message: str = "",
     *,
     transcript: str = "",
+    learner_turn_id: int | None = None,
     timings: dict[str, float] | None = None,
 ) -> dict[str, object]:
     audio = None
@@ -284,6 +299,7 @@ def _payload(
         "state": lifecycle.state.value,
         "muted": lifecycle.muted,
         "transcript": transcript,
+        "learner_turn_id": learner_turn_id,
         "tutor_text": tutor_text,
         "audio": audio,
         "message": message,
@@ -297,6 +313,21 @@ def _feedback_payload(data: dict[str, object]) -> dict[str, object]:
         "scenario": result.scenario_id,
         "turns": result.learner_turns,
         "corrections": result.representative_corrections,
+        "transcript_feedback": [
+            item.model_dump(mode="json") for item in result.transcript_feedback
+        ],
+        "assessed_turn_ids": result.assessed_turn_ids,
+        "unassessed_turn_ids": result.unassessed_turn_ids,
+        "assessment_complete": result.assessment_complete,
         "suggestions": result.naturalness_suggestions,
         "lessons": [item.lesson.title for item in data["recommendations"]],
+    }
+
+
+def _completion_payload(lifecycle) -> dict[str, object]:
+    """Return cached completion feedback for duplicate completion requests."""
+    return {
+        "session_id": lifecycle.session_id,
+        "state": lifecycle.state.value,
+        "feedback": lifecycle.feedback,
     }

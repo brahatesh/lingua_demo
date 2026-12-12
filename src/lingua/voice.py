@@ -34,6 +34,7 @@ class VoiceSession:
     accepted_events: set[str] = field(default_factory=set)
     finalization_started: bool = False
     awaiting_final_playback: bool = False
+    feedback: dict[str, object] | None = None
 
 
 class VoiceSessionManager:
@@ -124,11 +125,8 @@ class VoiceSessionManager:
         """Stop accepting audio immediately while pending processing settles."""
         with self._lock:
             session = self.get(browser_id, session_id)
-            if session.state in {
-                VoiceState.COMPLETED,
-                VoiceState.ASSESSING,
-            }:
-                raise ValueError("Voice conversation is already ending or complete.")
+            if session.state in {VoiceState.COMPLETED, VoiceState.ASSESSING}:
+                return session
             session.state = VoiceState.ASSESSING
             session.finalization_started = True
             return session

@@ -190,10 +190,10 @@ def test_pacing_guidance_thresholds() -> None:
 
 
 def test_provider_defaults_and_missing_groq_key() -> None:
-    assert Settings().conversation_model == "openai/gpt-oss-120b"
-    assert Settings(conversation_provider="ollama").conversation_model == "qwen3:8b"
+    assert Settings(_env_file=None).conversation_model == "openai/gpt-oss-120b"
+    assert Settings(_env_file=None, conversation_provider="ollama").conversation_model == "qwen3:8b"
     with pytest.raises(InferenceError, match="GROQ_API_KEY"):
-        LocalLLMClient(Settings(), load_taxonomy()).converse(
+        LocalLLMClient(Settings(_env_file=None), load_taxonomy()).converse(
             make_session(), load_curriculum()["restaurant"]
         )
 
@@ -215,14 +215,15 @@ def test_provider_aware_model_check_does_not_query_groq_model_through_ollama() -
     llm.assessment_client = SimpleNamespace(
         list=lambda: SimpleNamespace(models=[SimpleNamespace(model="qwen3:8b")])
     )
-    retrieved: list[str] = []
     llm.groq_client = SimpleNamespace(  # type: ignore[assignment]
-        models=SimpleNamespace(retrieve=lambda model: retrieved.append(model))
+        models=SimpleNamespace(
+            list=lambda: SimpleNamespace(data=[SimpleNamespace(id="openai/gpt-oss-120b")])
+        )
     )
 
     status = llm.check_model()
 
-    assert retrieved == ["openai/gpt-oss-120b"]
+    assert status["conversation_model"] == "openai/gpt-oss-120b"
     assert status["local_models"] == ["qwen3:8b"]
 
 

@@ -85,6 +85,7 @@ class LocalLLMClient:
             Groq(
                 api_key=settings.groq_api_key.get_secret_value(),
                 timeout=settings.conversation_timeout_seconds,
+                max_retries=0,
             )
             if settings.groq_api_key
             else None
@@ -231,7 +232,12 @@ class LocalLLMClient:
         if self.settings.conversation_provider == "groq":
             client = self._require_groq_client()
             try:
-                client.models.retrieve(self.settings.conversation_model)
+                available_models = {model.id for model in client.models.list().data}
+
+                if self.settings.conversation_model not in available_models:
+                    raise InferenceError(
+                        f"Groq model unavailable: {self.settings.conversation_model}"
+                    )
             except (
                 AuthenticationError,
                 PermissionDeniedError,

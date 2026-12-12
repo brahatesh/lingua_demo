@@ -31,6 +31,8 @@ class BrowserState:
     busy: bool = False
     last_audio: str | None = None
     last_tutor_text: str | None = None
+    finalized_session_id: str | None = None
+    final_feedback: dict[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,7 @@ class TurnOutcome:
     timings_ms: dict[str, float]
     feedback: dict[str, object] | None = None
     conversation_completed: bool = False
+    learner_turn_id: int | None = None
 
 
 class ApplicationController:
@@ -149,6 +152,8 @@ class ApplicationController:
                 learner = service.database.get_learner(learner_id)
                 state.session = service.start_profile_session(learner, scenario_id)
                 opening = service.opening_message(state.session)
+            state.finalized_session_id = None
+            state.final_feedback = None
             audio_path, synthesis_ms = self._synthesize(opening)
             self._replace_audio(state, audio_path)
             state.last_tutor_text = opening
@@ -213,7 +218,7 @@ class ApplicationController:
             session = self._require_session(state)
             if not session.state.completed:
                 raise ValueError("Conversation has not ended.")
-            return self._finalize(session)
+            return self._finalize(state, session)
 
     def end_conversation(self, state: BrowserState) -> dict[str, object]:
         """Terminate, assess, persist, and summarize one active conversation."""
@@ -222,7 +227,7 @@ class ApplicationController:
             if not session.state.completed:
                 with self._service() as service:
                     service.terminate(session)
-            return self._finalize(session)
+            return self._finalize(state, session)
 
     def replay_audio(self, state: BrowserState) -> str:
         """Return or regenerate tutor audio without conversation inference."""
@@ -301,7 +306,7 @@ class ApplicationController:
                 self._replace_audio(state, audio_path)
                 state.last_tutor_text = tutor_response
                 feedback = (
-                    self._finalize(session)
+                    self._finalize(state, session)
                     if session.state.completed and not defer_finalization
                     else None
                 )
@@ -315,11 +320,14 @@ class ApplicationController:
                     timings_ms=timings,
                     feedback=feedback,
                     conversation_completed=session.state.completed,
+                    learner_turn_id=session.state.learner_turns[-1].turn_id,
                 )
             finally:
                 state.busy = False
 
-    def _finalize(self, session: LearnerSession) -> dict[str, object]:
+    def _finalize(self, state: BrowserState, session: LearnerSession) -> dict[str, object]:
+        if state.finalized_session_id == session.session_id and state.final_feedback is not None:
+            return state.final_feedback
         started = time.perf_counter()
         with self._inference_lock, self._service() as service:
             result = service.finalize_profile_session(session)
@@ -333,12 +341,15 @@ class ApplicationController:
                 ),
             )[:3]
             recommendations = service.personalization.recommendations(learner)
-        return {
+        feedback = {
             "result": result,
             "priorities": priorities,
             "recommendations": recommendations,
             "total_post_session_ms": (time.perf_counter() - started) * 1000,
         }
+        state.finalized_session_id = session.session_id
+        state.final_feedback = feedback
+        return feedback
 
     def _synthesize(self, text: str) -> tuple[str | None, float]:
         try:

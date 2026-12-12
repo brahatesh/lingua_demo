@@ -169,6 +169,30 @@ class SkillObservation(GeneratedObservation):
     end: int = Field(ge=0)
 
 
+class TranscriptCorrection(StrictModel):
+    """One confirmed incorrect span prepared for safe transcript rendering."""
+
+    turn_id: int = Field(ge=1)
+    skill_id: str
+    skill_name: str
+    evidence: str = Field(min_length=1)
+    correction: str = Field(min_length=1)
+    start: int = Field(ge=0)
+    end: int = Field(ge=0)
+    replacement_start: int | None = Field(default=None, ge=0)
+    replacement_end: int | None = Field(default=None, ge=0)
+
+
+class TranscriptTurnFeedback(StrictModel):
+    """Validated corrections and optional deterministic rewrite for one learner turn."""
+
+    turn_id: int = Field(ge=1)
+    original_response: str = Field(min_length=1)
+    input_modality: InputModality
+    corrections: list[TranscriptCorrection] = Field(min_length=1)
+    suggested_response: str | None = None
+
+
 class LearnerProfile(StrictModel):
     """Persistent learner preferences."""
 
@@ -304,6 +328,7 @@ class SessionResult(StrictModel):
     conversation_duration_ms: float
     termination_reason: TerminationReason
     observations: list[SkillObservation]
+    transcript_feedback: list[TranscriptTurnFeedback]
     outcome_counts: dict[ObservationOutcome, int]
     representative_corrections: list[str]
     naturalness_suggestions: list[str]
