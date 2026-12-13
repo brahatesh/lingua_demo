@@ -1,8 +1,8 @@
 # Lingua
 
 Lingua is a voice and text English-learning prototype for an AI/ML for Leaders assignment.
-Five everyday scenarios support A1, A2, and B1 instructional levels. Groq generates conversation
-by default; local Ollama remains available. Local Qwen assessment runs only after termination.
+Five everyday scenarios support A1, A2, and B1 instructional levels. Settings select Fully local,
+Hybrid, or Cloud LLM architecture without restarting Lingua. Hybrid remains default.
 Persistent profiles, conservative skill estimates, progress, and deterministic structured lesson
 recommendations appear in a responsive FastAPI-served learner application and remain available in
 the terminal app. Optional AI Factory Mode shows actual conversation and assessment pipeline data.
@@ -12,12 +12,11 @@ the terminal app. Optional AI Factory Mode shows actual conversation and assessm
 - Apple Silicon macOS with Python 3.12 or newer (verified with Python 3.15.2)
 - Existing project virtual environment
 - Homebrew `ffmpeg` and `espeak-ng`
-- Ollama running locally
-- Ollama model `qwen3:8b`
-- Groq API key for default conversational inference
+- Ollama with `qwen3:8b` for Fully local or Hybrid
+- Groq API key for Hybrid or Cloud LLMs
 
-Raw audio, speech recognition, speech synthesis, assessment, SQLite data, and learner records stay
-local. With Groq selected, conversation text plus compact level and skill guidance is sent to Groq.
+Whisper, Kokoro, SQLite, mastery, recommendations, and raw audio remain local in every architecture.
+Settings shows task-specific providers and privacy disclosure before a conversation starts.
 
 ## Installation
 
@@ -40,6 +39,7 @@ LINGUA_CONVERSATION_MODEL=openai/gpt-oss-120b
 LINGUA_CONVERSATION_TEMPERATURE=0.5
 LINGUA_CONVERSATION_REASONING_EFFORT=low
 GROQ_API_KEY=
+LINGUA_ASSESSMENT_PROVIDER=ollama
 LINGUA_ASSESSMENT_MODEL=qwen3:8b
 LINGUA_ASSESSMENT_TEMPERATURE=0.0
 LINGUA_ASSESSMENT_THINKING=false
@@ -69,6 +69,14 @@ LINGUA_CONVERSATION_MODEL=qwen3:8b
 ```
 
 Provider errors never trigger automatic fallback to another provider.
+
+Settings offers three persistent presets:
+
+- Fully local: Ollama Qwen3 8B for conversation and assessment. No Groq key required.
+- Hybrid: Groq GPT-OSS 120B conversation and Ollama Qwen3 8B assessment. Default.
+- Cloud LLMs: Groq GPT-OSS 120B for both tasks. Ollama not required.
+
+Changes apply to subsequent sessions. Active sessions retain their original providers and models.
 
 ## Run
 
@@ -137,10 +145,10 @@ python scripts/evaluate_voice_refinement.py
 python scripts/evaluate_assessment_refinement.py
 ```
 
-Live progressive-review acceptance requires Chrome, Ollama, and `qwen3:8b`:
+Live progressive-review acceptance selects architecture through `LINGUA_ARCHITECTURE`:
 
 ```bash
-LINGUA_CONVERSATION_PROVIDER=ollama LINGUA_CONVERSATION_MODEL=qwen3:8b \
+LINGUA_ARCHITECTURE=fully_local \
   node tests/javascript/progressive_review_live.mjs
 ```
 
@@ -150,6 +158,10 @@ LINGUA_CONVERSATION_PROVIDER=ollama LINGUA_CONVERSATION_MODEL=qwen3:8b \
 - Conversation quality depends on selected provider model. Transactional completion partly depends
   on model interpretation; Python still enforces session boundaries.
 - Groq-backed conversation requires network availability and sends bounded text context off-device.
+- Cloud assessment sends bounded tutor context and learner transcript batches to Groq.
+- Thirty-case comparison found Qwen precision 58.3%, recall 46.7%, and zero false-positive turns;
+  GPT-OSS precision 77.8%, recall 93.3%, and 11.8% false-positive turns. Hybrid remains recommended
+  because false mastery evidence is costlier than missed corrections in this prototype.
 - Historical benchmark labels map into broader categories; improved agreement does not prove
   improved linguistic reasoning.
 - Mastery uses assessor observations and deterministic filters; it is provisional, not certified

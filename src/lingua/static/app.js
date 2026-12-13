@@ -213,7 +213,9 @@ function renderForms() {
   $("#profile-form").innerHTML = profileFields(activeLearner() || {});
   $("#create-form").innerHTML = profileFields({level: "A1"}).replace("Save", "Create");
   $("#settings-form").innerHTML = `<label>English level<select name="level">${["A1", "A2", "B1"].map((level) => `<option ${activeLearner()?.level === level ? "selected" : ""}>${level}</option>`).join("")}</select></label>
-    <label>Conversation provider<input disabled value="${escapeHtml(title(state.data.provider))} · ${escapeHtml(state.data.model)}"></label>
+    <label>AI Architecture<select name="architecture">${state.data.architectures.map((item) => `<option value="${item.id}" ${item.id === state.data.architecture ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}</select></label>
+    <label>Conversation<input disabled value="${escapeHtml(title(state.data.provider))} · ${escapeHtml(state.data.model)}"></label>
+    <label>Assessment<input disabled value="${escapeHtml(title(state.data.assessment_provider))} · ${escapeHtml(state.data.assessment_model)}"></label>
     <p>${escapeHtml(state.data.privacy)}</p><label class="check">Show captions <input name="captions" type="checkbox" ${state.captions ? "checked" : ""}></label>
     <label class="check">AI Factory Mode <input name="factory" type="checkbox" ${state.factoryEnabled ? "checked" : ""}></label>
     <small>Show actual pipeline stages and technical details during conversations and review.</small>
@@ -303,7 +305,11 @@ $("#settings-form").addEventListener("submit", (event) => {
   localStorage.setItem("lingua-captions", String(state.captions));
   localStorage.setItem("lingua-factory-mode", String(state.factoryEnabled));
   const body = {...activeLearner(), level: values.get("level"), browser_id: state.browserId};
-  api("/api/profiles/current", json("PUT", body)).then((result) => {
+  Promise.all([
+    api("/api/profiles/current", json("PUT", body)),
+    api("/api/settings/architecture", json("PUT", {architecture: values.get("architecture")})),
+  ]).then(([result, architecture]) => {
+    Object.assign(state.data, architecture);
     state.dashboard = result.dashboard;
     const index = state.data.learners.findIndex((item) => item.id === result.learner.id);
     if (index >= 0) state.data.learners[index] = result.learner;
@@ -938,7 +944,7 @@ function renderReviewFactory() {
   const batches = state.reviewEvents.filter(
     (item) => item.type === "assessment_batch" && (item.data.attempt || 1) <= state.reviewAttempt,
   );
-  const assessment = batches.length ? `<article class="factory-card"><h3>Linguistic assessment</h3>${batches.map((item) => `<p>Turns ${item.data.turn_ids.join(", ")}: ${item.data.failed ? "Failed" : `${item.data.observations.length} validated observations, ${item.data.rejected.length} rejected`} · ${item.data.duration_ms.toFixed(0)} ms</p>`).join("")}<details><summary>Model inputs, outputs, and exclusions</summary><pre>${escapeHtml(JSON.stringify(batches.map((item) => ({model_input: item.data.model_input, structured_output: item.data.structured_output, rejected: item.data.rejected})), null, 2))}</pre></details></article>` : "";
+  const assessment = batches.length ? `<article class="factory-card"><h3>Linguistic assessment</h3>${batches.map((item) => `<p><strong>${escapeHtml(title(item.data.architecture))}</strong> · ${escapeHtml(title(item.data.provider))} · ${escapeHtml(item.data.model)}</p><p>Turns ${item.data.turn_ids.join(", ")}: ${item.data.failed ? "Failed" : `${item.data.observations.length} validated observations, ${item.data.rejected.length} rejected`} · ${item.data.duration_ms.toFixed(0)} ms · ${item.data.prompt_tokens || 0} input / ${item.data.generated_tokens || 0} output tokens</p>`).join("")}<details><summary>Model inputs, outputs, and exclusions</summary><pre>${escapeHtml(JSON.stringify(batches.map((item) => ({provider: item.data.provider, model: item.data.model, attempts: item.data.attempts, model_input: item.data.model_input, structured_output: item.data.structured_output, rejected: item.data.rejected})), null, 2))}</pre></details></article>` : "";
   const evidence = latest("evidence_complete");
   const validation = evidence ? `<article class="factory-card"><h3>Evidence validation</h3><p>${evidence.mastery_events.length} independent mastery events from ${evidence.decisions.length} evidence decisions.</p><details><summary>Evidence decisions</summary><pre>${escapeHtml(JSON.stringify(evidence, null, 2))}</pre></details></article>` : "";
   const profile = latest("profile_complete");

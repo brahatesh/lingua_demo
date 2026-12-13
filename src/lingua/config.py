@@ -1,5 +1,6 @@
-"""Runtime settings loaded from environment variables."""
+"""Runtime settings and selectable inference architecture presets."""
 
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr, model_validator
@@ -20,6 +21,7 @@ class Settings(BaseSettings):
     conversation_context_length: int = Field(default=4096, ge=1024)
     conversation_timeout_seconds: float = Field(default=120, gt=0)
     conversation_retries: int = Field(default=1, ge=0, le=3)
+    assessment_provider: Literal["groq", "ollama"] = "ollama"
     assessment_model: str = "qwen3:8b"
     assessment_temperature: float = Field(default=0.0, ge=0, le=2)
     assessment_thinking: bool = False
@@ -62,6 +64,8 @@ class Settings(BaseSettings):
     log_level: str = "WARNING"
     log_prompts: bool = False
     log_transcripts: bool = False
+    architecture: Literal["fully_local", "hybrid", "cloud"] = "hybrid"
+    architecture_state_path: str = ".lingua-architecture.json"
 
     @model_validator(mode="after")
     def validate_relationships(self) -> "Settings":
@@ -94,3 +98,60 @@ class Settings(BaseSettings):
         if practice_total <= 0 or priority_total <= 0:
             raise ValueError("scoring weight groups must have positive totals")
         return self
+
+
+ARCHITECTURES: dict[str, dict[str, str]] = {
+    "fully_local": {
+        "label": "Fully local",
+        "conversation_provider": "ollama",
+        "conversation_model": "qwen3:8b",
+        "assessment_provider": "ollama",
+        "assessment_model": "qwen3:8b",
+        "privacy": (
+            "Conversation, assessment, audio, speech processing, and learner records stay local."
+        ),
+    },
+    "hybrid": {
+        "label": "Hybrid",
+        "conversation_provider": "groq",
+        "conversation_model": "openai/gpt-oss-120b",
+        "assessment_provider": "ollama",
+        "assessment_model": "qwen3:8b",
+        "privacy": (
+            "Conversation text is sent to Groq. Assessment, audio, speech processing, and "
+            "learner records stay local."
+        ),
+    },
+    "cloud": {
+        "label": "Cloud LLMs",
+        "conversation_provider": "groq",
+        "conversation_model": "openai/gpt-oss-120b",
+        "assessment_provider": "groq",
+        "assessment_model": "openai/gpt-oss-120b",
+        "privacy": (
+            "Conversation text and assessment transcripts are sent to Groq. Audio, speech "
+            "processing, and learner records stay local."
+        ),
+    },
+}
+
+
+def architecture_settings(settings: Settings, architecture: str) -> Settings:
+    """Return settings with one validated architecture preset applied."""
+    if architecture not in ARCHITECTURES:
+        raise ValueError(f"Unknown AI architecture: {architecture}")
+    preset = ARCHITECTURES[architecture]
+    return settings.model_copy(
+        update={
+            "architecture": architecture,
+            "conversation_provider": preset["conversation_provider"],
+            "conversation_model": preset["conversation_model"],
+            "assessment_provider": preset["assessment_provider"],
+            "assessment_model": preset["assessment_model"],
+        }
+    )
+
+
+def architecture_state_path(settings: Settings) -> Path:
+    """Resolve local architecture preference path."""
+    return Path(settings.architecture_state_path).expanduser()

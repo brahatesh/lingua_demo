@@ -77,7 +77,7 @@ def install_voice_routes(
                 timings=outcome.timings_ms,
                 factory=outcome.factory,
             )
-        except (SpeechError, ValueError) as error:
+        except (SpeechError, InferenceError, ValueError) as error:
             if lifecycle is not None:
                 manager.remove(browser_id)
             raise failure(error) from error
@@ -532,8 +532,9 @@ def _review_started_payload(controller: ApplicationController, state) -> dict[st
             for turn in session.state.learner_turns
         ],
         "turn_count": len(session.state.learner_turns),
-        "assessment_model": controller.settings.assessment_model,
-        "assessment_provider": "Ollama",
+        "architecture": session.architecture,
+        "assessment_model": session.assessment_model,
+        "assessment_provider": session.assessment_provider,
     }
 
 

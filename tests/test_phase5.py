@@ -4,7 +4,11 @@ import json
 
 import pytest
 
+from lingua.app import ApplicationController, BrowserState
+from lingua.config import Settings
 from lingua.events import SessionEventBroker, encode_sse
+from lingua.llm import LocalLLMClient
+from lingua.models import LearningGoal
 from lingua.voice import VoiceSessionManager, VoiceState
 
 
@@ -66,3 +70,55 @@ def test_finalization_claim_is_atomic_and_retryable() -> None:
     )
     assert completed.state == VoiceState.COMPLETED
     assert completed.feedback == {"assessment_complete": True}
+
+
+def test_architecture_selection_persists_and_binds_new_session(tmp_path, monkeypatch) -> None:
+    state_path = tmp_path / "architecture.json"
+    settings = Settings(
+        _env_file=None,
+        database_path=str(tmp_path / "learners.db"),
+        architecture_state_path=str(state_path),
+    )
+    controller = ApplicationController(settings)
+    controller.set_architecture("cloud")
+
+    restarted = ApplicationController(settings)
+    assert restarted.settings.architecture == "cloud"
+    assert restarted.settings.assessment_provider == "groq"
+
+    state = BrowserState()
+    restarted.create_learner(
+        state,
+        "Ana",
+        "Spanish",
+        "A2",
+        LearningGoal.TRAVEL.value,
+    )
+    monkeypatch.setattr(LocalLLMClient, "check_model", lambda self: {})
+    monkeypatch.setattr(restarted, "_synthesize", lambda text: (None, 0.0))
+    restarted.start_conversation(state, "restaurant")
+
+    assert state.session is not None
+    assert state.session.architecture == "cloud"
+    assert state.session.conversation_provider == "groq"
+    assert state.session.assessment_provider == "groq"
+    with pytest.raises(ValueError, match="End active conversation"):
+        restarted.set_architecture("fully_local")
+
+
+def test_architecture_presets_require_only_selected_providers(tmp_path) -> None:
+    settings = Settings(
+        _env_file=None,
+        database_path=str(tmp_path / "learners.db"),
+        architecture_state_path=str(tmp_path / "architecture.json"),
+    )
+    controller = ApplicationController(settings)
+
+    controller.set_architecture("fully_local")
+    assert controller.settings.conversation_provider == "ollama"
+    assert controller.settings.assessment_provider == "ollama"
+    assert controller.settings.groq_api_key is None
+
+    controller.set_architecture("cloud")
+    assert controller.settings.conversation_provider == "groq"
+    assert controller.settings.assessment_provider == "groq"

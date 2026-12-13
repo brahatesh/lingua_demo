@@ -1,8 +1,9 @@
-"""Provider-aware conversation boundary and local post-session assessment."""
+"""Provider-aware conversation and post-session assessment boundaries."""
 
 import json
 import re
 import time
+from copy import deepcopy
 from typing import Any
 
 import httpx
@@ -84,7 +85,10 @@ class LocalLLMClient:
         self.groq_client = (
             Groq(
                 api_key=settings.groq_api_key.get_secret_value(),
-                timeout=settings.conversation_timeout_seconds,
+                timeout=max(
+                    settings.conversation_timeout_seconds,
+                    settings.assessment_timeout_seconds,
+                ),
                 max_retries=0,
             )
             if settings.groq_api_key
@@ -168,23 +172,12 @@ class LocalLLMClient:
             response: Any = None
             try:
                 with measured("post_session_assessment", session.timings_ms):
-                    response = self.assessment_client.chat(
-                        model=self.settings.assessment_model,
-                        messages=[
-                            {"role": "system", "content": ASSESSMENT_SYSTEM_PROMPT},
-                            {"role": "user", "content": prompt},
-                        ],
-                        format=schema,
-                        think=self.settings.assessment_thinking,
-                        options={
-                            "temperature": self.settings.assessment_temperature,
-                            "num_ctx": self.settings.assessment_context_length,
-                        },
-                    )
-                generated = GeneratedBatchAssessment.model_validate_json(response.message.content)
-                last_output = response.message.content
+                    response = self._assessment_request(prompt, schema)
+                content = self._assessment_content(response)
+                generated = GeneratedBatchAssessment.model_validate_json(content)
+                last_output = content
                 observations, rejected = validate_batch(generated, turns, self.taxonomy)
-                usage.append(self._metadata(response))
+                usage.append(self._assessment_metadata(response))
                 return AssessmentBatchResult(
                     turn_ids=[turn.turn_id for turn in turns],
                     observations=observations,
@@ -200,11 +193,21 @@ class LocalLLMClient:
                     ],
                     structured_output=last_output,
                 )
-            except (ollama.ResponseError, ValidationError, ValueError) as error:
+            except (
+                ollama.ResponseError,
+                ValidationError,
+                ValueError,
+                APIConnectionError,
+                APITimeoutError,
+                RateLimitError,
+                APIStatusError,
+            ) as error:
                 last_error = error
                 if response is not None:
-                    last_output = str(response.message.content)
-                usage.append(self._metadata(response))
+                    last_output = str(self._assessment_content(response))
+                usage.append(self._assessment_metadata(response))
+                if isinstance(error, RateLimitError) and attempt < self.settings.assessment_retries:
+                    time.sleep(min(2**attempt, 4))
                 prompt += f"\nPrevious output invalid: {error}. Return only valid JSON."
         return AssessmentBatchResult(
             turn_ids=[turn.turn_id for turn in turns],
@@ -233,9 +236,12 @@ class LocalLLMClient:
         return schema
 
     def check_model(self) -> dict[str, object]:
-        """Verify selected conversation provider and local assessment model."""
-        local_names = self.check_assessment_model()
-        local_required = {self.settings.assessment_model}
+        """Verify only providers and models required by selected architecture."""
+        local_names: set[str] = set()
+        local_required: set[str] = set()
+        if self.settings.assessment_provider == "ollama":
+            local_names = self.check_assessment_model()
+            local_required.add(self.settings.assessment_model)
         if self.settings.conversation_provider == "ollama":
             local_required.add(self.settings.conversation_model)
             if self.settings.conversation_model not in local_names:
@@ -243,15 +249,22 @@ class LocalLLMClient:
                     f"Ollama conversation model unavailable: {self.settings.conversation_model}. "
                     f"Run `ollama pull {self.settings.conversation_model}`."
                 )
-        if self.settings.conversation_provider == "groq":
+        groq_required = {
+            model
+            for provider, model in (
+                (self.settings.conversation_provider, self.settings.conversation_model),
+                (self.settings.assessment_provider, self.settings.assessment_model),
+            )
+            if provider == "groq"
+        }
+        if groq_required:
             client = self._require_groq_client()
             try:
                 available_models = {model.id for model in client.models.list().data}
 
-                if self.settings.conversation_model not in available_models:
-                    raise InferenceError(
-                        f"Groq model unavailable: {self.settings.conversation_model}"
-                    )
+                missing = groq_required - available_models
+                if missing:
+                    raise InferenceError(f"Groq model unavailable: {', '.join(sorted(missing))}")
             except (
                 AuthenticationError,
                 PermissionDeniedError,
@@ -265,12 +278,15 @@ class LocalLLMClient:
         return {
             "conversation_provider": self.settings.conversation_provider,
             "conversation_model": self.settings.conversation_model,
+            "assessment_provider": self.settings.assessment_provider,
             "assessment_model": self.settings.assessment_model,
             "local_models": sorted(local_required),
         }
 
     def check_assessment_model(self) -> set[str]:
-        """Verify Ollama and configured local assessment model with actionable errors."""
+        """Verify configured Ollama assessment model with actionable errors."""
+        if self.settings.assessment_provider != "ollama":
+            return set()
         try:
             local_names = {model.model for model in self.assessment_client.list().models}
         except (ConnectionError, httpx.HTTPError, ollama.ResponseError) as error:
@@ -347,8 +363,80 @@ class LocalLLMClient:
 
     def _require_groq_client(self) -> Groq:
         if self.groq_client is None:
-            raise InferenceError("GROQ_API_KEY is required when LINGUA_CONVERSATION_PROVIDER=groq")
+            raise InferenceError(
+                "GROQ_API_KEY is required by selected AI architecture. Add it to .env, then retry."
+            )
         return self.groq_client
+
+    def _assessment_request(self, prompt: str, schema: dict[str, Any]) -> Any:
+        """Call selected assessment provider with identical schema and no fallback."""
+        messages = [
+            {"role": "system", "content": ASSESSMENT_SYSTEM_PROMPT},
+            {"role": "user", "content": prompt},
+        ]
+        if self.settings.assessment_provider == "groq":
+            strict_schema = self._groq_strict_schema(schema)
+            return self._require_groq_client().chat.completions.create(
+                model=self.settings.assessment_model,
+                messages=messages,  # type: ignore[arg-type]
+                temperature=self.settings.assessment_temperature,
+                reasoning_effort=self.settings.conversation_reasoning_effort,
+                include_reasoning=False,
+                response_format={
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": "linguistic_assessment",
+                        "schema": strict_schema,
+                        "strict": True,
+                    },
+                },
+                stream=False,
+            )
+        return self.assessment_client.chat(
+            model=self.settings.assessment_model,
+            messages=messages,
+            format=schema,
+            think=self.settings.assessment_thinking,
+            options={
+                "temperature": self.settings.assessment_temperature,
+                "num_ctx": self.settings.assessment_context_length,
+            },
+        )
+
+    @staticmethod
+    def _groq_strict_schema(schema: dict[str, Any]) -> dict[str, Any]:
+        """Make every object property required for Groq strict structured output."""
+        strict = deepcopy(schema)
+
+        def normalize(node: Any) -> None:
+            if isinstance(node, dict):
+                properties = node.get("properties")
+                if isinstance(properties, dict):
+                    node["required"] = list(properties)
+                    node["additionalProperties"] = False
+                for value in node.values():
+                    normalize(value)
+            elif isinstance(node, list):
+                for value in node:
+                    normalize(value)
+
+        normalize(strict)
+        return strict
+
+    def _assessment_content(self, response: Any) -> str:
+        if self.settings.assessment_provider == "groq":
+            return response.choices[0].message.content or ""
+        return response.message.content
+
+    def _assessment_metadata(self, response: Any) -> dict[str, int | float]:
+        if self.settings.assessment_provider == "groq":
+            usage = getattr(response, "usage", None)
+            return {
+                "prompt_tokens": getattr(usage, "prompt_tokens", 0) or 0,
+                "generated_tokens": getattr(usage, "completion_tokens", 0) or 0,
+                "elapsed_ms": 0.0,
+            }
+        return self._metadata(response)
 
     def _conversation_content(self, response: Any) -> str | None:
         if self.settings.conversation_provider == "groq":

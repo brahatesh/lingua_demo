@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from lingua.app import ApplicationController, BrowserState
-from lingua.config import Settings
+from lingua.config import ARCHITECTURES, Settings
 from lingua.content import load_curriculum, load_taxonomy
 from lingua.models import LearningGoal
 from lingua.observability import configure_logging
@@ -118,6 +118,12 @@ def build_app(controller: ApplicationController | None = None) -> FastAPI:
     async def dashboard(browser_id: str) -> dict[str, Any]:
         return _dashboard_payload(app_controller, selected_state(browser_id))
 
+    @app.put("/api/settings/architecture")
+    async def update_architecture(request: Request) -> dict[str, Any]:
+        data = await request.json()
+        call(lambda: app_controller.set_architecture(str(data.get("architecture", ""))))
+        return _architecture_payload(app_controller.settings)
+
     app.mount("/static", StaticFiles(directory=STATIC_DIRECTORY), name="static")
     return app
 
@@ -171,11 +177,9 @@ def _bootstrap_payload(controller: ApplicationController, state: BrowserState) -
             "minimum": settings.audio_minimum_seconds * 1000,
             "maximum": settings.audio_maximum_seconds * 1000,
         },
-        "provider": settings.conversation_provider,
-        "model": settings.conversation_model,
+        **_architecture_payload(settings),
         "speech_recognition_model": settings.speech_recognition_model,
         "speech_synthesis_model": settings.speech_synthesis_model,
-        "privacy": _privacy_text(settings.conversation_provider),
     }
     if state.learner_id:
         payload["dashboard"] = _dashboard_payload(controller, state)
@@ -241,3 +245,18 @@ def _privacy_text(provider: str) -> str:
             "Audio, speech processing, assessment, and learner records stay local."
         )
     return "Conversation, audio, speech processing, assessment, and learner records stay local."
+
+
+def _architecture_payload(settings: Settings) -> dict[str, Any]:
+    """Describe active preset and all selectable architectures."""
+    selected = ARCHITECTURES[settings.architecture]
+    return {
+        "architecture": settings.architecture,
+        "architecture_label": selected["label"],
+        "architectures": [{"id": key, **value} for key, value in ARCHITECTURES.items()],
+        "provider": settings.conversation_provider,
+        "model": settings.conversation_model,
+        "assessment_provider": settings.assessment_provider,
+        "assessment_model": settings.assessment_model,
+        "privacy": selected["privacy"],
+    }

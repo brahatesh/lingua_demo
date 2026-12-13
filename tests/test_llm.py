@@ -12,7 +12,13 @@ from lingua.llm import (
     LocalLLMClient,
     parse_conversation_response,
 )
-from lingua.models import ConversationState, InstructionalLevel, LearnerSession, Message
+from lingua.models import (
+    ConversationState,
+    InstructionalLevel,
+    LearnerSession,
+    LearnerTurn,
+    Message,
+)
 from lingua.prompts import character_system_prompt, pacing_guidance
 
 
@@ -253,3 +259,57 @@ def test_assessment_schema_constrains_turns_and_skills() -> None:
     assert item["properties"]["turn_id"]["enum"] == [4, 5, 6]
     assert set(item["properties"]["skill_id"]["enum"]) == set(taxonomy)
     assert "start" not in item["properties"]
+
+
+def test_groq_assessment_uses_strict_schema_and_usage() -> None:
+    settings = Settings(
+        _env_file=None,
+        assessment_provider="groq",
+        assessment_model="openai/gpt-oss-120b",
+        groq_api_key="test-key",
+    )
+    llm = LocalLLMClient(settings, load_taxonomy())
+    completions = FakeGroqCompletions(['{"observations":[],"naturalness_suggestions":[]}'])
+    llm.groq_client = SimpleNamespace(  # type: ignore[assignment]
+        chat=SimpleNamespace(completions=completions)
+    )
+    session = make_session()
+    turn = LearnerTurn(
+        turn_id=1,
+        learner_response="no im here to learn english",
+        preceding_tutor_response="Are you here to practice Spanish too?",
+    )
+
+    batch = llm.assess_batch(session, load_curriculum()["restaurant"], [turn])
+
+    call = completions.calls[0]
+    assert call["model"] == "openai/gpt-oss-120b"
+    assert call["response_format"]["type"] == "json_schema"  # type: ignore[index]
+    assert call["response_format"]["json_schema"]["strict"] is True  # type: ignore[index]
+    assert batch.prompt_tokens == 12
+    assert batch.generated_tokens == 4
+
+
+def test_cloud_model_check_does_not_contact_ollama() -> None:
+    settings = Settings(
+        _env_file=None,
+        conversation_provider="groq",
+        assessment_provider="groq",
+        conversation_model="openai/gpt-oss-120b",
+        assessment_model="openai/gpt-oss-120b",
+        groq_api_key="test-key",
+    )
+    llm = LocalLLMClient(settings, load_taxonomy())
+    llm.assessment_client = SimpleNamespace(
+        list=lambda: pytest.fail("Cloud architecture must not contact Ollama")
+    )
+    llm.groq_client = SimpleNamespace(  # type: ignore[assignment]
+        models=SimpleNamespace(
+            list=lambda: SimpleNamespace(data=[SimpleNamespace(id="openai/gpt-oss-120b")])
+        )
+    )
+
+    status = llm.check_model()
+
+    assert status["assessment_provider"] == "groq"
+    assert status["local_models"] == []

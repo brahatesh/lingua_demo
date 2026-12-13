@@ -193,7 +193,7 @@ try {
   assert.ok(result.factory.includes("Recommendation ranking"));
   assert.match(result.subtitle, /Assessment complete|Partial assessment retained/);
   assert.equal(result.backDisabled, false);
-  console.log("Live seven-turn progressive review completed with multiple Ollama assessment batches.");
+  console.log("Live seven-turn progressive review completed with multiple assessment batches.");
 } finally {
   socket?.close();
   chrome.kill("SIGTERM");

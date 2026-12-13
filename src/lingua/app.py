@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 import uuid
@@ -10,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from lingua.config import Settings
+from lingua.config import ARCHITECTURES, Settings, architecture_settings, architecture_state_path
 from lingua.database import LearnerDatabase
 from lingua.models import (
     InputModality,
@@ -62,7 +63,8 @@ class ApplicationController:
         synthesizer: SpeechSynthesizer | None = None,
     ) -> None:
         """Create local application resources and serialized model access."""
-        self.settings = settings or Settings()
+        base_settings = settings or Settings()
+        self.settings = self._load_architecture(base_settings)
         self.recognizer = recognizer or SpeechRecognizer(self.settings)
         self.synthesizer = synthesizer or SpeechSynthesizer(self.settings)
         self._locks: dict[str, threading.Lock] = {}
@@ -152,6 +154,7 @@ class ApplicationController:
             if state.session and not state.session.state.completed:
                 raise ValueError("End the active conversation before starting another.")
             with self._service() as service:
+                service.llm.check_model()
                 learner = service.database.get_learner(learner_id)
                 state.session = service.start_profile_session(learner, scenario_id)
                 opening = service.opening_message(state.session)
@@ -254,7 +257,7 @@ class ApplicationController:
         with self._state_lock(state):
             session = self._require_session(state)
             if not session.state.completed:
-                with self._service() as service:
+                with self._service_for_session(session) as service:
                     service.terminate(session)
             return self._finalize(state, session)
 
@@ -263,7 +266,7 @@ class ApplicationController:
         with self._state_lock(state):
             session = self._require_session(state)
             if not session.state.completed:
-                with self._service() as service:
+                with self._service_for_session(session) as service:
                     service.terminate(session)
 
     def replay_audio(self, state: BrowserState) -> str:
@@ -332,14 +335,16 @@ class ApplicationController:
             started = time.perf_counter()
             try:
                 inference_started = time.perf_counter()
-                with self._inference_lock, self._service() as service:
+                with self._inference_lock, self._service_for_session(session) as service:
                     tutor_response = service.process_turn(
                         session, learner_text, input_modality=modality
                     )
                     factory = {
                         "input_modality": modality.value,
-                        "provider": self.settings.conversation_provider,
-                        "model": self.settings.conversation_model,
+                        "architecture": session.architecture,
+                        "provider": session.conversation_provider,
+                        "model": session.conversation_model,
+                        "usage": service.llm.last_conversation_usage,
                         "model_input": service.llm.last_conversation_messages,
                         "generated_output": tutor_response,
                         "skill_priorities": session.personalized_focus,
@@ -398,7 +403,7 @@ class ApplicationController:
         if state.finalized_session_id == session.session_id and state.final_feedback is not None:
             return state.final_feedback
         started = time.perf_counter()
-        with self._inference_lock, self._service() as service:
+        with self._inference_lock, self._service_for_session(session) as service:
             learner_before = service.database.get_learner(session.learner_id)
             profiles_before = service.personalization.skill_profiles(learner_before)
             result = service.finalize_profile_session(session, emit)
@@ -504,6 +509,47 @@ class ApplicationController:
 
     def _service(self) -> _ServiceContext:
         return _ServiceContext(self.settings)
+
+    def _service_for_session(self, session: LearnerSession) -> _ServiceContext:
+        bound = self.settings.model_copy(
+            update={
+                "architecture": session.architecture,
+                "conversation_provider": session.conversation_provider,
+                "conversation_model": session.conversation_model,
+                "assessment_provider": session.assessment_provider,
+                "assessment_model": session.assessment_model,
+            }
+        )
+        return _ServiceContext(bound)
+
+    def set_architecture(self, architecture: str) -> dict[str, str]:
+        """Persist architecture for later sessions without changing active sessions."""
+        if architecture not in ARCHITECTURES:
+            raise ValueError("Select a valid AI architecture.")
+        with self._registry_lock:
+            active = any(
+                state.session is not None and not state.session.state.completed
+                for state in self._states.values()
+            )
+        if active:
+            raise ValueError("End active conversation before changing AI architecture.")
+        updated = architecture_settings(self.settings, architecture)
+        updated_path = architecture_state_path(updated)
+        updated_path.write_text(json.dumps({"architecture": architecture}), encoding="utf-8")
+        self.settings = updated
+        return ARCHITECTURES[architecture]
+
+    @staticmethod
+    def _load_architecture(settings: Settings) -> Settings:
+        path = architecture_state_path(settings)
+        architecture = settings.architecture
+        if path.exists():
+            try:
+                stored = json.loads(path.read_text(encoding="utf-8"))
+                architecture = str(stored.get("architecture", architecture))
+            except (OSError, ValueError, TypeError):
+                pass
+        return architecture_settings(settings, architecture)
 
 
 class _DatabaseContext:

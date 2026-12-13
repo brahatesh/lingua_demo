@@ -24,6 +24,7 @@ htmlcov/
 
 # Local learner data
 /data/
+.lingua-architecture.json
 *.db
 *.sqlite
 *.sqlite3

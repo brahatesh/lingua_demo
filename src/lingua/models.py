@@ -310,6 +310,11 @@ class LearnerSession(StrictModel):
     level: InstructionalLevel
     learning_goal: str
     session_id: str = ""
+    architecture: str = "hybrid"
+    conversation_provider: str = "groq"
+    conversation_model: str = "openai/gpt-oss-120b"
+    assessment_provider: str = "ollama"
+    assessment_model: str = "qwen3:8b"
     personalized_focus: list[str] = Field(default_factory=list)
     state: ConversationState
     messages: list[Message] = Field(default_factory=list)
