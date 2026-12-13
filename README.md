@@ -134,6 +134,7 @@ python scripts/evaluate_conversations.py
 python scripts/evaluate_phase2.py
 python scripts/evaluate_phase3.py
 python scripts/evaluate_voice_refinement.py
+python scripts/evaluate_assessment_refinement.py
 ```
 
 Live progressive-review acceptance requires Chrome, Ollama, and `qwen3:8b`:

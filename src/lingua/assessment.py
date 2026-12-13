@@ -1,8 +1,15 @@
 """Ground, reject, and deduplicate post-session observations."""
 
 import re
+import unicodedata
 
-from lingua.models import GeneratedBatchAssessment, LearnerTurn, SkillDefinition, SkillObservation
+from lingua.models import (
+    GeneratedBatchAssessment,
+    LearnerTurn,
+    ObservationOutcome,
+    SkillDefinition,
+    SkillObservation,
+)
 
 
 def _grounded_span(text: str, evidence: str) -> tuple[int, int]:
@@ -18,6 +25,17 @@ def _grounded_span(text: str, evidence: str) -> tuple[int, int]:
         reason = "not grounded" if not candidates else "ambiguous"
         raise ValueError(f"evidence is {reason}: {evidence!r}")
     return candidates[0].start(), candidates[0].end()
+
+
+def _spoken_form(text: str) -> str:
+    """Normalize writing mechanics while retaining conversational language content."""
+    normalized = unicodedata.normalize("NFKC", text).casefold()
+    return "".join(character for character in normalized if character.isalnum())
+
+
+def _is_superficial_correction(evidence: str, correction: str) -> bool:
+    """Return whether a correction changes only case, punctuation, spacing, or formatting."""
+    return _spoken_form(evidence) == _spoken_form(correction)
 
 
 def validate_batch(
@@ -43,6 +61,17 @@ def validate_batch(
         except ValueError as error:
             rejected.append(f"turn {turn.turn_id}: {error}")
             continue
+        grounded_evidence = turn.learner_response[start:end]
+        if (
+            observation.outcome == ObservationOutcome.INCORRECT
+            and observation.correction is not None
+            and _is_superficial_correction(grounded_evidence, observation.correction)
+        ):
+            rejected.append(
+                f"turn {turn.turn_id}: superficial writing-mechanics correction excluded: "
+                f"{grounded_evidence!r} -> {observation.correction!r}"
+            )
+            continue
         key = (turn.turn_id, observation.skill_id, start, end)
         if key in seen:
             rejected.append(f"duplicate observation: {key}")
@@ -51,7 +80,7 @@ def validate_batch(
         valid.append(
             SkillObservation(
                 **observation.model_dump(exclude={"evidence"}),
-                evidence=turn.learner_response[start:end],
+                evidence=grounded_evidence,
                 start=start,
                 end=end,
             )

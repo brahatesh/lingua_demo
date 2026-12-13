@@ -134,6 +134,35 @@ def test_session_finalization_is_idempotent_and_transactional(tmp_path):
     assert count == 0
 
 
+def test_empty_validated_observations_do_not_change_recommendations(tmp_path):
+    database = _database(tmp_path)
+    learner = database.create_learner(
+        "Ana", "Spanish", "A2", LearningGoal.TRAVEL, learner_id="ana", now=NOW
+    )
+    engine = _engine(database)
+    before = engine.recommendations(learner, now=NOW)
+    session = _session(learner.learner_id, "mechanics-only")
+    session.observations = []
+    decisions, events = aggregate_evidence([], session.state.learner_turns, session.session_id, NOW)
+
+    database.finalize_session(
+        session,
+        decisions,
+        events,
+        assessment_complete=True,
+        assessed_turns=1,
+        conversation_duration_ms=1000,
+        assessment_duration_ms=500,
+        now=NOW,
+    )
+    after = engine.recommendations(database.get_learner("ana"), now=NOW)
+
+    assert database.mastery_events("ana", "past_tense", 30) == []
+    assert [(item.lesson.lesson_id, item.score) for item in after] == [
+        (item.lesson.lesson_id, item.score) for item in before
+    ]
+
+
 def test_evidence_filtering_and_conservative_aggregation():
     turn = LearnerTurn(
         turn_id=1,
