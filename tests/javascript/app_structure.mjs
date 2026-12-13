@@ -33,6 +33,21 @@ test("frontend uses existing voice lifecycle and safe transcript rendering", () 
   assert.doesNotMatch(script, /messages\.innerHTML/);
 });
 
+test("new sessions establish identity before SSE and reset review telemetry", () => {
+  const assignment = script.indexOf("state.sessionId = data.session_id;");
+  const connection = script.indexOf("connectSessionEvents();", assignment);
+  assert.ok(assignment >= 0 && connection > assignment);
+  for (const reset of [
+    "state.reviewAttempt = 1",
+    "state.recoveryAttempts = 0",
+    "state.reviewEvents = []",
+    "state.seenEventIds.clear()",
+    "state.factoryRecords.clear()",
+  ]) {
+    assert.match(script, new RegExp(reset.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  }
+});
+
 test("desktop layout uses bounded target dimensions without global scaling", () => {
   assert.match(styles, /grid-template-columns:\s*232px/);
   assert.match(styles, /height:\s*68px/);

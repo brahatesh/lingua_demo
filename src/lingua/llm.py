@@ -234,17 +234,15 @@ class LocalLLMClient:
 
     def check_model(self) -> dict[str, object]:
         """Verify selected conversation provider and local assessment model."""
-        try:
-            local_names = {model.model for model in self.assessment_client.list().models}
-        except (ConnectionError, httpx.HTTPError, ollama.ResponseError) as error:
-            raise InferenceError(
-                "Ollama is unavailable; start Ollama and verify LINGUA_OLLAMA_HOST"
-            ) from error
+        local_names = self.check_assessment_model()
         local_required = {self.settings.assessment_model}
         if self.settings.conversation_provider == "ollama":
             local_required.add(self.settings.conversation_model)
-        if missing := local_required - local_names:
-            raise InferenceError(f"Ollama models unavailable: {sorted(missing)}")
+            if self.settings.conversation_model not in local_names:
+                raise InferenceError(
+                    f"Ollama conversation model unavailable: {self.settings.conversation_model}. "
+                    f"Run `ollama pull {self.settings.conversation_model}`."
+                )
         if self.settings.conversation_provider == "groq":
             client = self._require_groq_client()
             try:
@@ -270,6 +268,22 @@ class LocalLLMClient:
             "assessment_model": self.settings.assessment_model,
             "local_models": sorted(local_required),
         }
+
+    def check_assessment_model(self) -> set[str]:
+        """Verify Ollama and configured local assessment model with actionable errors."""
+        try:
+            local_names = {model.model for model in self.assessment_client.list().models}
+        except (ConnectionError, httpx.HTTPError, ollama.ResponseError) as error:
+            raise InferenceError(
+                "Ollama assessment service is unavailable. Start Ollama and verify "
+                "LINGUA_OLLAMA_HOST."
+            ) from error
+        if self.settings.assessment_model not in local_names:
+            raise InferenceError(
+                f"Ollama assessment model unavailable: {self.settings.assessment_model}. "
+                f"Run `ollama pull {self.settings.assessment_model}`."
+            )
+        return local_names
 
     def _conversation_messages(
         self,

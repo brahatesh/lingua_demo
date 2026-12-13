@@ -136,6 +136,13 @@ python scripts/evaluate_phase3.py
 python scripts/evaluate_voice_refinement.py
 ```
 
+Live progressive-review acceptance requires Chrome, Ollama, and `qwen3:8b`:
+
+```bash
+LINGUA_CONVERSATION_PROVIDER=ollama LINGUA_CONVERSATION_MODEL=qwen3:8b \
+  node tests/javascript/progressive_review_live.mjs
+```
+
 ## Known limitations
 
 - Instructional levels guide language but are not certified CEFR assessments.

@@ -18,6 +18,11 @@ class FakeLLM:
         self.fail_all_batches = False
         self.output_complete = False
         self.responses: list[ConversationOutput] = []
+        self.assessment_checks = 0
+
+    def check_assessment_model(self) -> set[str]:
+        self.assessment_checks += 1
+        return {"qwen3:8b"}
 
     def converse(
         self,
@@ -90,6 +95,7 @@ def test_post_session_batches_and_partial_coverage() -> None:
     result = service.result(session)
 
     assert fake.assessment_calls == 2
+    assert fake.assessment_checks == 1
     assert result.assessed_turn_ids == [1, 2]
     assert result.unassessed_turn_ids == [3, 4]
     assert not result.assessment_complete

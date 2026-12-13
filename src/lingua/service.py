@@ -206,6 +206,8 @@ class TutorService:
         size = self.settings.assessment_batch_size
         # A retry resumes after retained complete batches. It never repeats inference.
         first_unprocessed = len(session.assessment_batches) * size
+        if first_unprocessed < len(turns):
+            self.llm.check_assessment_model()
         for start in range(first_unprocessed, len(turns), size):
             batch_turns = turns[start : start + size]
             batch = self.llm.assess_batch(session, self._scenario(session), batch_turns)

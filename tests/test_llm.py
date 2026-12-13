@@ -238,6 +238,14 @@ def test_ollama_model_check_requires_conversation_and_assessment_models() -> Non
         llm.check_model()
 
 
+def test_assessment_model_check_has_actionable_missing_model_error() -> None:
+    llm = LocalLLMClient(Settings(), load_taxonomy())
+    llm.assessment_client = SimpleNamespace(list=lambda: SimpleNamespace(models=[]))
+
+    with pytest.raises(InferenceError, match=r"ollama pull qwen3:8b"):
+        llm.check_assessment_model()
+
+
 def test_assessment_schema_constrains_turns_and_skills() -> None:
     taxonomy = load_taxonomy()
     schema = LocalLLMClient(Settings(), taxonomy).assessment_schema([4, 5, 6])

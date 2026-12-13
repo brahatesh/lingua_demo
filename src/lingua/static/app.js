@@ -1,8 +1,11 @@
 import {
+  assessmentCoverage,
   correctionCount,
   deduplicateTranscriptFeedback,
   profilePayload,
   requestIsCurrent,
+  sessionEventIsCurrent,
+  sessionIsCurrent,
 } from "/static/frontend_core.js";
 
 let storedSession = null;
@@ -42,6 +45,7 @@ const state = {
   seenEventIds: new Set(),
   reviewAttempt: 1,
   reconnectTimer: null,
+  recoveryAttempts: 0,
   waveform: [],
   recordingStartedAt: 0,
   recordingDuration: 0,
@@ -432,6 +436,8 @@ function resetConversationUi() {
   state.factoryTurns = [];
   state.factoryRecords.clear();
   state.reviewEvents = [];
+  state.reviewAttempt = 1;
+  state.recoveryAttempts = 0;
   state.reviewSource?.close();
   state.reviewSource = null;
   state.waveform = [];
@@ -447,6 +453,7 @@ function resetConversationUi() {
   voice.caption.scrollTop = 0;
   voice.transcript.open = false;
   $("#review-content").scrollTop = 0;
+  $("#review-factory").replaceChildren();
   voice.replay.hidden = true;
   voice.recover.hidden = true;
   voice.player.pause();
@@ -600,6 +607,7 @@ async function startConversation(scenarioId) {
     const generation = state.generation;
     const data = await api("/api/voice/start", json("POST", {browser_id: state.browserId, scenario_id: scenarioId}));
     if (generation !== state.generation) return;
+    state.sessionId = data.session_id;
     connectSessionEvents();
     await play(data);
   } catch (error) {
@@ -751,7 +759,11 @@ function renderPendingReview(feedback = {transcript_feedback: []}, assessedTurnI
   const recommendations = document.createElement("section");
   recommendations.className = "review-practice";
   const recommendationEvent = state.reviewEvents.filter((item) => item.type === "recommendations_complete" && item.data.attempt === state.reviewAttempt).at(-1)?.data;
-  recommendations.innerHTML = `<h2>Practice this next</h2><div class="cards">${recommendationEvent ? recommendationEvent.recommendations.slice(0, 3).map((item) => `<article class="card"><span class="card-icon compass" aria-hidden="true"></span><span><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.explanation)}</p><span class="tag ${item.category}">${title(item.category)}</span></span></article>`).join("") : `<article class="factory-card"><p>Recommendations will appear after learner evidence is updated.</p><div class="pending-line"></div><div class="pending-line"></div></article>`}</div>`;
+  const failedEvent = state.reviewEvents.filter((item) => item.type === "failed" && item.data.attempt === state.reviewAttempt).at(-1)?.data;
+  const recommendationPlaceholder = failedEvent
+    ? `<article class="factory-card"><p>Recommendations unavailable because review failed. Retry assessment or return to learning.</p></article>`
+    : `<article class="factory-card"><p>Recommendations will appear after learner evidence is updated.</p><div class="pending-line"></div><div class="pending-line"></div></article>`;
+  recommendations.innerHTML = `<h2>Practice this next</h2><div class="cards">${recommendationEvent ? recommendationEvent.recommendations.slice(0, 3).map((item) => `<article class="card"><span class="card-icon compass" aria-hidden="true"></span><span><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.explanation)}</p><span class="tag ${item.category}">${title(item.category)}</span></span></article>`).join("") : recommendationPlaceholder}</div>`;
   content.append(recommendations);
   $("#review-title").textContent = "Conversation review";
   $("#review-subtitle").textContent = "Assessment in progress";
@@ -764,7 +776,10 @@ function renderPendingReview(feedback = {transcript_feedback: []}, assessedTurnI
 }
 
 function beginProgressiveReview() {
+  state.recoveryAttempts = 0;
+  $("#review-factory").replaceChildren();
   renderPendingReview();
+  renderReviewFactory();
   connectSessionEvents();
 }
 
@@ -805,6 +820,7 @@ function applyConversationStage(data) {
 }
 
 function connectSessionEvents() {
+  if (!state.sessionId) return;
   state.reviewSource?.close();
   const generation = state.generation;
   const sessionId = state.sessionId;
@@ -812,32 +828,42 @@ function connectSessionEvents() {
   const source = new EventSource(url);
   state.reviewSource = source;
   source.addEventListener("conversation_stage", (event) => {
-    if (!requestIsCurrent(generation, sessionId, state)) return;
+    if (!sessionEventIsCurrent("conversation_stage", generation, sessionId, state)) return;
     const data = JSON.parse(event.data);
     if (rememberEvent(event, "conversation_stage", data)) applyConversationStage(data);
   });
   const eventTypes = ["review_started", "assessment_batch", "validation_complete", "evidence_complete", "persistence_complete", "profile_complete", "recommendations_complete", "retry_started"];
   eventTypes.forEach((eventType) => source.addEventListener(eventType, (event) => {
-    if (!requestIsCurrent(generation, sessionId, state)) return;
+    if (!sessionEventIsCurrent(eventType, generation, sessionId, state)) return;
     const data = JSON.parse(event.data);
     if (!rememberEvent(event, eventType, data)) return;
+    state.recoveryAttempts = 0;
     if (eventType === "assessment_batch") {
-      const batches = state.reviewEvents.filter((item) => item.type === "assessment_batch");
-      const latest = batches.at(-1).data;
-      const assessed = batches.filter((item) => !item.data.failed).flatMap((item) => item.data.turn_ids);
-      const failed = batches.filter((item) => item.data.failed).flatMap((item) => item.data.turn_ids);
-      renderPendingReview({transcript_feedback: latest.transcript_feedback || []}, assessed, failed);
+      const coverage = assessmentCoverage(state.reviewEvents, state.reviewAttempt);
+      renderPendingReview(
+        {transcript_feedback: coverage.transcriptFeedback},
+        coverage.assessedTurnIds,
+        coverage.failedTurnIds,
+      );
     } else if (eventType === "recommendations_complete") {
-      const batches = state.reviewEvents.filter((item) => item.type === "assessment_batch");
-      const latest = batches.at(-1)?.data || {};
-      const assessed = batches.filter((item) => !item.data.failed).flatMap((item) => item.data.turn_ids);
-      const failed = batches.filter((item) => item.data.failed).flatMap((item) => item.data.turn_ids);
-      renderPendingReview({transcript_feedback: latest.transcript_feedback || []}, assessed, failed);
+      const coverage = assessmentCoverage(state.reviewEvents, state.reviewAttempt);
+      renderPendingReview(
+        {transcript_feedback: coverage.transcriptFeedback},
+        coverage.assessedTurnIds,
+        coverage.failedTurnIds,
+      );
+    } else if (eventType === "retry_started") {
+      const coverage = assessmentCoverage(state.reviewEvents, state.reviewAttempt);
+      renderPendingReview(
+        {transcript_feedback: coverage.transcriptFeedback},
+        coverage.assessedTurnIds,
+        coverage.failedTurnIds,
+      );
     }
     renderReviewFactory();
   }));
   source.addEventListener("complete", async (event) => {
-    if (!requestIsCurrent(generation, sessionId, state)) return;
+    if (!sessionEventIsCurrent("complete", generation, sessionId, state)) return;
     const data = JSON.parse(event.data);
     if (!rememberEvent(event, "complete", data)) return;
     source.close();
@@ -845,16 +871,28 @@ function connectSessionEvents() {
     renderReviewFactory();
   });
   source.addEventListener("failed", (event) => {
-    if (!requestIsCurrent(generation, sessionId, state)) return;
+    if (!sessionEventIsCurrent("failed", generation, sessionId, state)) return;
     const data = JSON.parse(event.data);
     if (!rememberEvent(event, "failed", data)) return;
     source.close();
+    const coverage = assessmentCoverage(state.reviewEvents, state.reviewAttempt);
+    const assessed = new Set(coverage.assessedTurnIds);
+    const terminalFailed = state.messages
+      .filter((item) => item.role === "learner" && item.turnId !== null)
+      .map((item) => Number(item.turnId))
+      .filter((turnId) => !assessed.has(turnId));
+    renderPendingReview(
+      {transcript_feedback: coverage.transcriptFeedback},
+      coverage.assessedTurnIds,
+      terminalFailed,
+    );
     $("#review-subtitle").textContent = `Review failed: ${data.message}`;
     $("#review-retry").hidden = !data.retryable;
+    $("#review-back").disabled = false;
     renderReviewFactory();
   });
   source.onerror = () => {
-    if (!requestIsCurrent(generation, sessionId, state)) return;
+    if (!sessionIsCurrent(generation, sessionId, state)) return;
     $("#review-subtitle").textContent = "Connection interrupted. Recovering review…";
     clearTimeout(state.reconnectTimer);
     state.reconnectTimer = setTimeout(() => recoverSessionStatus(generation, sessionId), 1200);
@@ -862,15 +900,22 @@ function connectSessionEvents() {
 }
 
 async function recoverSessionStatus(generation, sessionId) {
-  if (!requestIsCurrent(generation, sessionId, state)) return;
+  if (!sessionIsCurrent(generation, sessionId, state)) return;
+  state.recoveryAttempts += 1;
   try {
     const data = await api("/api/voice/status", json("POST", {browser_id: state.browserId, session_id: sessionId}));
-    if (!requestIsCurrent(generation, sessionId, state)) return;
+    if (!sessionIsCurrent(generation, sessionId, state)) return;
     if (data.state === "completed") await completeConversation(data.feedback);
     else if (data.state === "recoverable_error") {
       $("#review-subtitle").textContent = "Review paused. Retry to continue.";
       $("#review-retry").hidden = false;
-    } else connectSessionEvents();
+    } else if (state.recoveryAttempts < 5) connectSessionEvents();
+    else {
+      state.reviewSource?.close();
+      $("#review-subtitle").textContent = "Review connection could not recover. Retry assessment or return to learning.";
+      $("#review-retry").hidden = data.finalization_attempt === 0;
+      $("#review-back").disabled = false;
+    }
   } catch (error) {
     $("#review-subtitle").textContent = "Review recovery unavailable. Return safely and try a new conversation.";
     $("#review-back").disabled = false;
@@ -890,7 +935,9 @@ function renderReviewFactory() {
   const states = [types.has("review_started") ? "done" : "active", types.has("validation_complete") ? "done" : types.has("assessment_batch") ? "active" : "pending", types.has("validation_complete") ? "done" : "pending", types.has("profile_complete") ? "done" : "pending", types.has("recommendations_complete") ? "done" : "pending"];
   if (failed) states[states.findIndex((item) => item === "active") >= 0 ? states.findIndex((item) => item === "active") : 0] = "failed";
   const latest = (type) => currentEvents.filter((item) => item.type === type).at(-1)?.data;
-  const batches = currentEvents.filter((item) => item.type === "assessment_batch");
+  const batches = state.reviewEvents.filter(
+    (item) => item.type === "assessment_batch" && (item.data.attempt || 1) <= state.reviewAttempt,
+  );
   const assessment = batches.length ? `<article class="factory-card"><h3>Linguistic assessment</h3>${batches.map((item) => `<p>Turns ${item.data.turn_ids.join(", ")}: ${item.data.failed ? "Failed" : `${item.data.observations.length} validated observations`} · ${item.data.duration_ms.toFixed(0)} ms</p>`).join("")}<details><summary>Model inputs and structured outputs</summary><pre>${escapeHtml(JSON.stringify(batches.map((item) => ({model_input: item.data.model_input, structured_output: item.data.structured_output})), null, 2))}</pre></details></article>` : "";
   const evidence = latest("evidence_complete");
   const validation = evidence ? `<article class="factory-card"><h3>Evidence validation</h3><p>${evidence.mastery_events.length} independent mastery events from ${evidence.decisions.length} evidence decisions.</p><details><summary>Evidence decisions</summary><pre>${escapeHtml(JSON.stringify(evidence, null, 2))}</pre></details></article>` : "";
@@ -945,6 +992,7 @@ $("#review-retry").addEventListener("click", async () => {
   try {
     await api("/api/voice/finalize-retry", json("POST", {browser_id: state.browserId, session_id: state.sessionId}));
     $("#review-retry").hidden = true;
+    $("#review-back").disabled = true;
     $("#review-subtitle").textContent = "Retrying assessment";
     connectSessionEvents();
   } catch (error) { notify(error.message); }

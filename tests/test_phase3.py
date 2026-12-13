@@ -386,6 +386,7 @@ def test_application_text_fallback_replay_boundaries_and_persistence(tmp_path, m
 
     monkeypatch.setattr(LocalLLMClient, "converse", converse)
     monkeypatch.setattr(LocalLLMClient, "assess_batch", assess)
+    monkeypatch.setattr(LocalLLMClient, "check_assessment_model", lambda self: {"qwen3:8b"})
     opening = controller.start_conversation(state, "restaurant")
     assert opening.audio_path
     outcome = controller.submit_text(state, "I want soup")
@@ -483,6 +484,7 @@ def test_automatic_completion_feedback_is_idempotent_and_keeps_turn_id(tmp_path,
 
     monkeypatch.setattr(LocalLLMClient, "converse", converse)
     monkeypatch.setattr(LocalLLMClient, "assess_batch", assess)
+    monkeypatch.setattr(LocalLLMClient, "check_assessment_model", lambda self: {"qwen3:8b"})
 
     outcome = controller.submit_text(state, "I goed home", defer_finalization=True)
     first = controller.finalize_completed(state)
