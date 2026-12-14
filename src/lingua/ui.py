@@ -216,6 +216,7 @@ def _dashboard_payload(controller: ApplicationController, state: BrowserState) -
                 "activity_types": [activity.value for activity in item.lesson.activity_types],
                 "category": item.recommendation_class.value,
                 "target_skills": [taxonomy[skill].name for skill in item.target_skills],
+                "target_skill_ids": item.target_skills,
                 "explanation": item.explanation,
             }
             for item in data["recommendations"]

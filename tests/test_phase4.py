@@ -35,7 +35,7 @@ def test_profile_create_update_switch_and_recommendations(tmp_path):
             json={
                 "browser_id": "browser-two",
                 "display_name": "Jamie",
-                "primary_language": "French",
+                "primary_language": "Spanish",
                 "level": "A1",
                 "primary_goal": "travel",
                 "secondary_goals": ["professional_communication", "social_conversations"],
@@ -50,7 +50,7 @@ def test_profile_create_update_switch_and_recommendations(tmp_path):
             json={
                 "browser_id": "browser-two",
                 "display_name": "Jamie Lee",
-                "primary_language": "French",
+                "primary_language": "Spanish",
                 "level": "A2",
                 "primary_goal": "travel",
                 "secondary_goals": ["professional_communication", "social_conversations"],
@@ -68,7 +68,7 @@ def test_profile_create_update_switch_and_recommendations(tmp_path):
             json={
                 "browser_id": "browser-two",
                 "display_name": "Morgan",
-                "primary_language": "German",
+                "primary_language": "Hindi",
                 "level": "B1",
             },
         )

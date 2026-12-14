@@ -23,6 +23,8 @@ from lingua.models import (
 from lingua.service import TutorService
 from lingua.speech import SpeechError, SpeechRecognizer, SpeechSynthesizer
 
+SUPPORTED_PRIMARY_LANGUAGES = {"Spanish", "Hindi"}
+
 
 @dataclass
 class BrowserState:
@@ -109,10 +111,13 @@ class ApplicationController:
         with self._state_lock(state):
             if state.session and not state.session.state.completed:
                 raise ValueError("End the active conversation before creating another learner.")
+            language = primary_language.strip()
+            if language not in SUPPORTED_PRIMARY_LANGUAGES:
+                raise ValueError("Primary language must be Spanish or Hindi.")
             with self._database() as database:
                 learner = database.create_learner(
                     display_name.strip() or "Learner",
-                    primary_language.strip() or "not specified",
+                    language,
                     level,
                     LearningGoal(primary_goal) if primary_goal else None,
                     [LearningGoal(goal) for goal in secondary_goals or []],
@@ -137,10 +142,17 @@ class ApplicationController:
             if state.session and not state.session.state.completed:
                 raise ValueError("End the active conversation before editing the profile.")
             with self._database() as database:
+                current = database.get_learner(learner_id)
+                language = primary_language.strip()
+                if (
+                    language not in SUPPORTED_PRIMARY_LANGUAGES
+                    and language != current.primary_language
+                ):
+                    raise ValueError("Primary language must be Spanish or Hindi.")
                 learner = database.update_learner(
                     learner_id,
                     display_name=display_name.strip() or "Learner",
-                    primary_language=primary_language.strip() or "not specified",
+                    primary_language=language or current.primary_language,
                     level=level,
                     primary_goal=LearningGoal(primary_goal) if primary_goal else None,
                     secondary_goals=[LearningGoal(goal) for goal in secondary_goals or []],

@@ -6,6 +6,8 @@ Hybrid, or Cloud LLM architecture without restarting Lingua. Hybrid remains defa
 Persistent profiles, conservative skill estimates, progress, and deterministic structured lesson
 recommendations appear in a responsive FastAPI-served learner application and remain available in
 the terminal app. Optional AI Factory Mode shows actual conversation and assessment pipeline data.
+Learner-facing navigation supports English, Spanish, and Hindi. English remains the learning and
+conversation language.
 
 ## Requirements
 
@@ -78,6 +80,13 @@ Settings offers three persistent presets:
 
 Changes apply to subsequent sessions. Active sessions retain their original providers and models.
 
+New profiles select Spanish or Hindi as their primary language. Lingua follows that language by
+default. Settings can override the interface to English immediately; the choice persists in browser
+storage. Profile switches update the interface unless the English override is active. Existing
+profiles with other primary-language values remain unchanged and use English until explicitly
+updated. Tutor dialogue, learner text, corrections, model prompts, and AI Factory content remain
+English.
+
 ## Run
 
 Start Ollama, then launch local learner UI:
@@ -130,6 +139,8 @@ LINGUA_DATABASE_PATH=lingua_demo.db lingua-ui
 ```
 
 The script refuses to overwrite an existing database. Every seeded profile is labeled synthetic.
+Seeded learners use Spanish or Hindi only, include both languages, and retain varied A1-B1 levels,
+goals, conversation histories, mastery evidence, and recommendations.
 
 ## Test and evaluate
 
@@ -143,6 +154,8 @@ python scripts/evaluate_phase2.py
 python scripts/evaluate_phase3.py
 python scripts/evaluate_voice_refinement.py
 python scripts/evaluate_assessment_refinement.py
+node tests/javascript/i18n.mjs
+node tests/javascript/i18n_layout.mjs
 ```
 
 Live progressive-review acceptance selects architecture through `LINGUA_ARCHITECTURE`:

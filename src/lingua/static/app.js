@@ -7,6 +7,16 @@ import {
   sessionEventIsCurrent,
   sessionIsCurrent,
 } from "/static/frontend_core.js";
+import {
+  formatNumber,
+  getLocale,
+  localeFromPrimaryLanguage,
+  loadInterfaceMode,
+  saveInterfaceMode,
+  setLocale,
+  t,
+  translatedContent,
+} from "/static/i18n.js";
 
 let storedSession = null;
 try {
@@ -37,6 +47,7 @@ const state = {
   messages: storedSession?.messages || [],
   completionStarted: false,
   captions: localStorage.getItem("lingua-captions") !== "false",
+  interfaceMode: loadInterfaceMode(localStorage),
   factoryEnabled: localStorage.getItem("lingua-factory-mode") === "true",
   factoryTurns: [],
   factoryRecords: new Map(),
@@ -67,7 +78,7 @@ async function api(path, options = {}) {
   const response = await fetch(path, options);
   let data = {};
   try { data = await response.json(); } catch {}
-  if (!response.ok) throw new Error(data.detail || "Local request failed.");
+  if (!response.ok) throw new Error(localizeServerMessage(data.detail) || t("error.local"));
   return data;
 }
 
@@ -81,6 +92,33 @@ function notify(message) {
 const activeLearner = () => state.dashboard?.learner || null;
 const activeScenario = () => state.data.scenarios.find((item) => item.id === state.scenario);
 const scenarioIndex = () => Math.max(0, state.data.scenarios.findIndex((item) => item.id === state.scenario));
+
+function localizeServerMessage(message) {
+  const messages = {
+    "Select or create a learner first.": "notice.select",
+    "Local request failed.": "error.local",
+  };
+  return message ? t(messages[message] || message) : "";
+}
+
+function syncLocale() {
+  const locale = state.interfaceMode === "english" ? "en" : localeFromPrimaryLanguage(activeLearner()?.primary_language);
+  setLocale(locale);
+  document.body.dataset.locale = locale;
+}
+
+function categoryLabel(value) { return t(`category.${value}`); }
+function classificationLabel(value) { return t(`classification.${value}`); }
+function goalLabel(value) { return t(`goal.${value}`); }
+function scenarioText(item, field) { return translatedContent("scenario", item, field); }
+function skillText(item, field) { return translatedContent("skill", item, field); }
+function lessonText(item, field) { return translatedContent("lesson", item, field); }
+function recommendationExplanation(item) {
+  if (getLocale() === "en") return item.explanation;
+  const skillIds = item.target_skill_ids || item.target_skills || [];
+  const skills = skillIds.map((id, index) => translatedContent("skill", {id, name: item.target_skill_ids ? item.target_skills?.[index] || id : id}, "name")).join(", ");
+  return t("recommendation.explanation", {skills});
+}
 
 function avatarSvg(index, compact = false) {
   const palettes = [
@@ -106,20 +144,21 @@ function recommendationCard(item) {
   const icons = {remediation: "clock", reinforcement: "chat", exploration: "compass"};
   return `<button class="card lesson-card" data-lesson="${escapeHtml(item.id)}">
     <span class="card-icon ${icons[item.category] || "compass"}" aria-hidden="true"></span>
-    <span><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.description)}</p>
-    <span class="tag ${item.category}">${title(item.category)}</span> · ${item.duration_minutes} min
-    <p class="explanation">${escapeHtml(item.explanation)}</p></span><span class="chevron">›</span>
+    <span><h3>${escapeHtml(lessonText(item, "title"))}</h3><p>${escapeHtml(lessonText(item, "description"))}</p>
+    <span class="tag ${item.category}">${escapeHtml(categoryLabel(item.category))}</span> · ${t("duration.minutes", {count: formatNumber(item.duration_minutes)})}
+    <p class="explanation">${escapeHtml(recommendationExplanation(item))}</p></span><span class="chevron">›</span>
   </button>`;
 }
 
 function emptyState() {
-  return `<p class="lead">Create or select a learner to see personalized data.</p>`;
+  return `<p class="lead">${t("empty.profile")}</p>`;
 }
 
 function renderShell() {
   const learner = activeLearner();
-  $("#sidebar-name").textContent = learner?.display_name || "Learner";
-  $("#sidebar-level").textContent = learner ? `${learner.level} English` : "Choose profile";
+  syncLocale();
+  $("#sidebar-name").textContent = learner?.display_name || t("profile.learner");
+  $("#sidebar-level").textContent = learner ? t("level.english", {level: learner.level}) : t("profile.choose");
   $("#top-level").textContent = learner?.level || "A1";
   $(".profile-trigger .avatar").textContent = learner?.display_name?.[0]?.toUpperCase() || "L";
   document.querySelectorAll("nav a").forEach((link) => link.classList.toggle("active", link.dataset.page === state.page));
@@ -130,8 +169,35 @@ function renderShell() {
   renderProgress();
   renderProfiles();
   renderForms();
+  renderStaticChrome();
   voice.caption.hidden = !state.captions;
   applyFactoryMode();
+}
+
+function renderStaticChrome() {
+  const text = (selector, key) => { const element = $(selector); if (element) element.textContent = t(key); };
+  document.querySelectorAll("nav a").forEach((link) => {
+    const key = `nav.${link.dataset.page}`;
+    const label = link.lastChild;
+    if (label?.nodeType === Node.TEXT_NODE) label.textContent = t(key);
+  });
+  text(".prototype-note", "app.prototype"); text(".topbar > strong", "app.english");
+  $("nav").setAttribute("aria-label", t("app.primaryNav"));
+  $(".gamification").setAttribute("title", t("app.illustrativeTitle"));
+  text('[data-dialog="profile-dialog"]', "profile.profile"); text('[data-dialog="settings-dialog"]', "profile.settings");
+  text('[data-dialog="switch-dialog"]', "profile.switch"); text('[data-dialog="create-dialog"]', "profile.create");
+  text("#profile-menu small", "profile.local"); text("#conversation .level-pill", "voice.live");
+  text("#replay-button", "voice.replay"); text("#recover-button", "voice.continue"); text("#transcript summary", "voice.transcript");
+  voice.input.placeholder = t("voice.type"); voice.form.querySelector("button").textContent = t("voice.send");
+  text("#conversation footer span", "voice.feedback"); text("#end-button", "voice.end");
+  text("#review-back", "review.back"); text("#review-retry", "review.retry");
+  const dialogs = [["settings-dialog","settings.title","settings.help"],["profile-dialog","profile.edit"],["create-dialog","profile.createLearner"],["switch-dialog","profile.switchLearner","profile.chooseLocal"],["availability-dialog","dialog.soon","dialog.unavailable"]];
+  dialogs.forEach(([id, heading, paragraph]) => { text(`#${id} h2`, heading); if (paragraph) text(`#${id} > p`, paragraph); });
+  document.querySelectorAll(".dialog-close").forEach((button) => button.setAttribute("aria-label", t("dialog.close")));
+  $("#conversation-close").setAttribute("aria-label", t("voice.end"));
+  voice.mute.setAttribute("aria-label", t("voice.mic")); voice.replay.setAttribute("aria-label", t("voice.replay"));
+  $("#text-form label").textContent = t("voice.typeLabel");
+  const game = $(".gamification"); game.children[0].textContent = t("app.streak", {count: formatNumber(3)}); game.children[1].textContent = t("app.xp", {count: formatNumber(120)});
 }
 
 function applyFactoryMode() {
@@ -141,85 +207,95 @@ function applyFactoryMode() {
 function renderLearn() {
   const recommendations = state.dashboard?.recommendations || [];
   const conversations = state.dashboard?.summary.completed_conversations || 0;
-  $("#learn").innerHTML = `<p class="eyebrow">Your learning path</p>
-    <h1>Ready to practice, ${escapeHtml(activeLearner()?.display_name || "there")}?</h1>
-    <p class="lead">A little progress every day goes a long way.</p>
-    <article class="hero"><div><strong>DAILY CONVERSATION</strong><h2>Let's talk!</h2>
-    <p>Build confidence by speaking English in real-world situations.</p>
-    <button class="primary" data-go="speak">Start speaking</button></div><div class="hero-art" aria-hidden="true">Hello!</div></article>
-    <div class="section-heading"><div><h2>Made for you</h2><p class="lead">Actual next steps based on your conversations.</p></div>
-    <button class="secondary" data-go="practice">View all</button></div>
+  $("#learn").innerHTML = `<p class="eyebrow">${t("learn.path")}</p>
+    <h1>${t("learn.ready", {name: escapeHtml(activeLearner()?.display_name || "")})}</h1>
+    <p class="lead">${t("learn.encouragement")}</p>
+    <article class="hero"><div><strong>${t("learn.daily")}</strong><h2>${t("learn.talk")}</h2>
+    <p>${t("learn.confidence")}</p>
+    <button class="primary" data-go="speak">${t("learn.start")}</button></div><div class="hero-art" aria-hidden="true">Hello!</div></article>
+    <div class="section-heading"><div><h2>${t("learn.made")}</h2><p class="lead">${t("learn.steps")}</p></div>
+    <button class="secondary" data-go="practice">${t("learn.view")}</button></div>
     <div class="cards">${recommendations.slice(0, 3).map(recommendationCard).join("") || emptyState()}</div>
-    <h2>Your progress</h2><div class="stats"><div class="stat"><span>Conversations</span><strong>${conversations}</strong><small>Actual completed sessions</small></div>
-    <div class="stat"><span>Skills with evidence</span><strong>${state.dashboard?.summary.skills_with_sufficient_evidence || 0}</strong><small>Actual mastery evidence</small></div>
-    <div class="stat"><span>Weekly goal</span><strong>3 / 5</strong><small class="illustrative">Illustrative UI only</small><div class="bar"><span style="width:60%"></span></div></div></div>`;
+    <h2>${t("learn.progress")}</h2><div class="stats"><div class="stat"><span>${t("learn.conversations")}</span><strong>${formatNumber(conversations)}</strong><small>${t("learn.sessions")}</small></div>
+    <div class="stat"><span>${t("learn.skills")}</span><strong>${formatNumber(state.dashboard?.summary.skills_with_sufficient_evidence || 0)}</strong><small>${t("learn.evidence")}</small></div>
+    <div class="stat"><span>${t("learn.weekly")}</span><strong>${formatNumber(3)} / ${formatNumber(5)}</strong><small class="illustrative">${t("learn.illustrative")}</small><div class="bar"><span style="width:60%"></span></div></div></div>`;
 }
 
 function renderSpeak() {
-  $("#speak").innerHTML = `<p class="eyebrow">Conversation practice</p><h1>Speak with confidence.</h1>
-    <p class="lead">Choose a situation and have a natural conversation. Corrections come afterward.</p>
-    <aside class="privacy"><strong>${escapeHtml(title(state.data.provider))} · ${escapeHtml(state.data.model)}</strong><span>${escapeHtml(state.data.privacy)}</span></aside>
-    <div class="section-heading"><h2>Choose a conversation</h2><span class="level-pill">${activeLearner()?.level || "A1"} English</span></div>
+  $("#speak").innerHTML = `<p class="eyebrow">${t("speak.practice")}</p><h1>${t("speak.title")}</h1>
+    <p class="lead">${t("speak.help")}</p>
+    <aside class="privacy"><strong>${escapeHtml(title(state.data.provider))} · ${escapeHtml(state.data.model)}</strong><span>${escapeHtml(privacyText())}</span></aside>
+    <div class="section-heading"><h2>${t("speak.choose")}</h2><span class="level-pill">${t("level.english", {level: activeLearner()?.level || "A1"})}</span></div>
     <div class="cards">${state.data.scenarios.map((item, index) => `<button class="card scenario-card" data-scenario="${item.id}">
-    ${avatarSvg(index, true)}<span><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.description)}</p>
-    <strong>Talk with ${escapeHtml(item.character)}</strong></span><span class="chevron">›</span></button>`).join("")}</div>`;
+    ${avatarSvg(index, true)}<span><h3>${escapeHtml(scenarioText(item, "title"))}</h3><p>${escapeHtml(scenarioText(item, "description"))}</p>
+    <strong>${t("speak.talkWith", {name: escapeHtml(item.character)})}</strong></span><span class="chevron">›</span></button>`).join("")}</div>`;
+}
+
+function privacyText() {
+  if (state.data.architecture === "fully_local") return t("privacy.local");
+  if (state.data.architecture === "cloud") return t("privacy.cloud");
+  return t("privacy.hybrid");
 }
 
 function renderPractice() {
-  const groups = [["remediation", "Recommended first"], ["reinforcement", "Keep it fresh"], ["exploration", "Discover something new"]];
+  const groups = [["remediation", t("practice.remediation")], ["reinforcement", t("practice.reinforcement")], ["exploration", t("practice.exploration")]];
   const recommendations = state.dashboard?.recommendations || [];
-  $("#practice").innerHTML = `<p class="eyebrow">Personalized practice</p><h1>Strengthen your skills.</h1>
-    <p class="lead">Actual recommendations from learner evidence. Lesson execution is not implemented.</p>
+  $("#practice").innerHTML = `<p class="eyebrow">${t("practice.personalized")}</p><h1>${t("practice.title")}</h1>
+    <p class="lead">${t("practice.help")}</p>
     ${groups.map(([key, heading]) => {
       const items = recommendations.filter((item) => item.category === key);
-      return `<h2>${heading}</h2><div class="cards">${items.map(recommendationCard).join("") || `<p class="lead">No ${key} recommendation available yet.</p>`}</div>`;
+      return `<h2>${heading}</h2><div class="cards">${items.map(recommendationCard).join("") || `<p class="lead">${t("practice.none", {category: categoryLabel(key)})}</p>`}</div>`;
     }).join("")}`;
 }
 
 function renderProgress() {
   const dashboard = state.dashboard;
   if (!dashboard) { $("#progress").innerHTML = emptyState(); return; }
-  $("#progress").innerHTML = `<p class="eyebrow">Learning evidence</p><h1>Your progress.</h1>
-    <p class="lead">Actual stored statistics and provisional mastery estimates.</p>
-    <div class="stats"><div class="stat"><span>Conversations</span><strong>${dashboard.summary.completed_conversations}</strong></div>
-    <div class="stat"><span>Mastery events</span><strong>${dashboard.summary.independent_mastery_events}</strong></div>
-    <div class="stat"><span>Practice priorities</span><strong>${dashboard.summary.skills_needing_improvement}</strong></div></div>
-    <h2>Skill mastery</h2><div class="progress-list">${dashboard.skills.map((skill) => {
+  $("#progress").innerHTML = `<p class="eyebrow">${t("progress.evidence")}</p><h1>${t("progress.title")}</h1>
+    <p class="lead">${t("progress.help")}</p>
+    <div class="stats"><div class="stat"><span>${t("learn.conversations")}</span><strong>${formatNumber(dashboard.summary.completed_conversations)}</strong></div>
+    <div class="stat"><span>${t("progress.masteryEvents")}</span><strong>${formatNumber(dashboard.summary.independent_mastery_events)}</strong></div>
+    <div class="stat"><span>${t("progress.priorities")}</span><strong>${formatNumber(dashboard.summary.skills_needing_improvement)}</strong></div></div>
+    <h2>${t("progress.mastery")}</h2><div class="progress-list">${dashboard.skills.map((skill) => {
       const insufficient = skill.mastery === null;
       const value = insufficient ? 0 : Math.round(skill.mastery * 100);
-      return `<article class="skill-row"><div class="skill-head"><span><strong>${escapeHtml(skill.name)}</strong><br><small>${escapeHtml(skill.description)}</small></span>
-      <strong>${insufficient ? "Insufficient evidence" : `${value}% · ${title(skill.classification)}`}</strong></div>
+      return `<article class="skill-row"><div class="skill-head"><span><strong>${escapeHtml(skillText(skill, "name"))}</strong><br><small>${escapeHtml(skillText(skill, "description"))}</small></span>
+      <strong>${insufficient ? t("progress.insufficient") : `${formatNumber(value)}% · ${classificationLabel(skill.classification)}`}</strong></div>
       <div class="bar ${insufficient ? "insufficient" : ""}"><span style="width:${insufficient ? 8 : value}%"></span></div>
-      <small>${skill.eligible_events} eligible observation${skill.eligible_events === 1 ? "" : "s"}</small></article>`;
+      <small>${t(skill.eligible_events === 1 ? "progress.observations" : "progress.observationsPlural", {count: formatNumber(skill.eligible_events)})}</small></article>`;
     }).join("")}</div>`;
 }
 
 function renderProfiles() {
   $("#profile-list").innerHTML = state.data.learners.map((learner) => `<button data-profile="${learner.id}">
-    ${learner.id === activeLearner()?.id ? "✓ " : ""}${escapeHtml(learner.display_name)} · ${learner.level} English</button>`).join("") || emptyState();
+    ${learner.id === activeLearner()?.id ? "✓ " : ""}${escapeHtml(learner.display_name)} · ${t("level.english", {level: learner.level})}</button>`).join("") || emptyState();
 }
 
 function profileFields(learner = {}) {
-  const primaryOptions = `<option value="">No primary goal</option>${state.data.goals.map((goal) => `<option value="${goal.value}" ${learner.primary_goal === goal.value ? "selected" : ""}>${goal.label}</option>`).join("")}`;
-  const secondary = state.data.goals.map((goal) => `<label class="check"><input type="checkbox" name="secondary_goals" value="${goal.value}" ${(learner.secondary_goals || []).includes(goal.value) ? "checked" : ""}>${goal.label}</label>`).join("");
-  return `<label>Name<input name="display_name" required value="${escapeHtml(learner.display_name || "")}"></label>
-    <label>Primary language<input name="primary_language" required value="${escapeHtml(learner.primary_language || "")}"></label>
-    <label>English level<select name="level">${["A1", "A2", "B1"].map((level) => `<option ${learner.level === level ? "selected" : ""}>${level}</option>`).join("")}</select></label>
-    <label>Primary goal<select name="primary_goal">${primaryOptions}</select></label>
-    <fieldset><legend>Secondary goals</legend><div class="goal-grid">${secondary}</div></fieldset><button class="primary" type="submit">Save</button>`;
+  const primaryOptions = `<option value="">${t("form.noGoal")}</option>${state.data.goals.map((goal) => `<option value="${goal.value}" ${learner.primary_goal === goal.value ? "selected" : ""}>${goalLabel(goal.value)}</option>`).join("")}`;
+  const secondary = state.data.goals.map((goal) => `<label class="check"><input type="checkbox" name="secondary_goals" value="${goal.value}" ${(learner.secondary_goals || []).includes(goal.value) ? "checked" : ""}>${goalLabel(goal.value)}</label>`).join("");
+  const supported = ["Spanish", "Hindi"];
+  const legacy = learner.primary_language && !supported.includes(learner.primary_language) ? `<option value="${escapeHtml(learner.primary_language)}" selected>${t("language.legacy", {language: escapeHtml(learner.primary_language)})}</option>` : "";
+  const languages = `${legacy}${supported.map((language) => `<option value="${language}" ${learner.primary_language === language ? "selected" : ""}>${t(`language.${language.toLowerCase()}`)}</option>`).join("")}`;
+  return `<label>${t("form.name")}<input name="display_name" required value="${escapeHtml(learner.display_name || "")}"></label>
+    <label>${t("form.primaryLanguage")}<select name="primary_language" required>${languages}</select></label>
+    <label>${t("form.level")}<select name="level">${["A1", "A2", "B1"].map((level) => `<option ${learner.level === level ? "selected" : ""}>${level}</option>`).join("")}</select></label>
+    <label>${t("form.primaryGoal")}<select name="primary_goal">${primaryOptions}</select></label>
+    <fieldset><legend>${t("form.secondaryGoals")}</legend><div class="goal-grid">${secondary}</div></fieldset><button class="primary" type="submit">${t("form.save")}</button>`;
 }
 
 function renderForms() {
   $("#profile-form").innerHTML = profileFields(activeLearner() || {});
-  $("#create-form").innerHTML = profileFields({level: "A1"}).replace("Save", "Create");
-  $("#settings-form").innerHTML = `<label>English level<select name="level">${["A1", "A2", "B1"].map((level) => `<option ${activeLearner()?.level === level ? "selected" : ""}>${level}</option>`).join("")}</select></label>
-    <label>AI Architecture<select name="architecture">${state.data.architectures.map((item) => `<option value="${item.id}" ${item.id === state.data.architecture ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}</select></label>
-    <label>Conversation<input disabled value="${escapeHtml(title(state.data.provider))} · ${escapeHtml(state.data.model)}"></label>
-    <label>Assessment<input disabled value="${escapeHtml(title(state.data.assessment_provider))} · ${escapeHtml(state.data.assessment_model)}"></label>
-    <p>${escapeHtml(state.data.privacy)}</p><label class="check">Show captions <input name="captions" type="checkbox" ${state.captions ? "checked" : ""}></label>
-    <label class="check">AI Factory Mode <input name="factory" type="checkbox" ${state.factoryEnabled ? "checked" : ""}></label>
-    <small>Show actual pipeline stages and technical details during conversations and review.</small>
-    <button class="primary" type="submit">Done</button>`;
+  $("#create-form").innerHTML = profileFields({level: "A1", primary_language: "Spanish"}).replace(`>${t("form.save")}<`, `>${t("form.create")}<`);
+  $("#settings-form").innerHTML = `<label>${t("form.level")}<select name="level">${["A1", "A2", "B1"].map((level) => `<option ${activeLearner()?.level === level ? "selected" : ""}>${level}</option>`).join("")}</select></label>
+    <label>${t("settings.interface")}<select name="interface_language"><option value="follow" ${state.interfaceMode === "follow" ? "selected" : ""}>${t("settings.follow")}</option><option value="english" ${state.interfaceMode === "english" ? "selected" : ""}>${t("settings.english")}</option></select></label>
+    <label>${t("settings.architecture")}<select name="architecture">${state.data.architectures.map((item) => `<option value="${item.id}" ${item.id === state.data.architecture ? "selected" : ""}>${t(`architecture.${item.id}.label`)}</option>`).join("")}</select><small>${t(`architecture.${state.data.architecture}.description`)}</small></label>
+    <label>${t("settings.conversation")}<input disabled value="${escapeHtml(title(state.data.provider))} · ${escapeHtml(state.data.model)}"></label>
+    <label>${t("settings.assessment")}<input disabled value="${escapeHtml(title(state.data.assessment_provider))} · ${escapeHtml(state.data.assessment_model)}"></label>
+    <p>${escapeHtml(privacyText())}</p><label class="check">${t("settings.captions")} <input name="captions" type="checkbox" ${state.captions ? "checked" : ""}></label>
+    <label class="check">${t("settings.factory")} <input name="factory" type="checkbox" ${state.factoryEnabled ? "checked" : ""}></label>
+    <small>${t("settings.factoryHelp")}</small>
+    <button class="primary" type="submit">${t("settings.done")}</button>`;
 }
 
 async function refreshDashboard() {
@@ -246,7 +322,7 @@ async function saveProfile(form, method, path, currentLearner = null) {
   else state.data.learners.push(result.learner);
   renderShell();
   form.closest("dialog").close();
-  notify("Profile saved.");
+  notify(t("notice.saved"));
 }
 
 function navigate(page) {
@@ -277,7 +353,7 @@ document.addEventListener("click", async (event) => {
       state.dashboard = result.dashboard;
       $("#switch-dialog").close();
       renderShell();
-      notify(`Switched to ${result.learner.display_name}.`);
+      notify(t("notice.switched", {name: result.learner.display_name}));
     } catch (error) { notify(error.message); }
   }
 });
@@ -302,8 +378,10 @@ $("#settings-form").addEventListener("submit", (event) => {
   const values = new FormData(event.target);
   state.captions = values.has("captions");
   state.factoryEnabled = values.has("factory");
+  state.interfaceMode = values.get("interface_language") || "follow";
   localStorage.setItem("lingua-captions", String(state.captions));
   localStorage.setItem("lingua-factory-mode", String(state.factoryEnabled));
+  saveInterfaceMode(localStorage, state.interfaceMode);
   const body = {...activeLearner(), level: values.get("level"), browser_id: state.browserId};
   Promise.all([
     api("/api/profiles/current", json("PUT", body)),
@@ -315,8 +393,15 @@ $("#settings-form").addEventListener("submit", (event) => {
     if (index >= 0) state.data.learners[index] = result.learner;
     event.target.closest("dialog").close();
     renderShell();
-    notify("Settings saved.");
+    notify(t("notice.settings"));
   }).catch((error) => notify(error.message));
+});
+
+$("#settings-form").addEventListener("change", (event) => {
+  if (event.target.name !== "interface_language") return;
+  state.interfaceMode = event.target.value;
+  saveInterfaceMode(localStorage, state.interfaceMode);
+  renderShell();
 });
 
 const voice = {
@@ -324,11 +409,16 @@ const voice = {
   messages: $("#voice-messages"), transcript: $("#transcript"), player: $("#voice-player"), mute: $("#mute-button"),
   replay: $("#replay-button"), recover: $("#recover-button"), end: $("#end-button"), input: $("#text-input"), form: $("#text-form"),
 };
-const labels = {
+const voiceLabel = (stateName) => ({
+  idle: t("voice.ready"), connecting: t("voice.connecting"), tutor_speaking: t("voice.tutor"),
+  listening: t("voice.ready"), learner_speaking: t("voice.listening"), processing: t("voice.processing"),
+  assessing: t("voice.assessing"), completed: t("voice.complete"), recoverable_error: t("voice.attention"),
+})[stateName] || stateName;
+const factoryVoiceLabel = (stateName) => ({
   idle: "Ready to listen", connecting: "Connecting microphone…", tutor_speaking: "Tutor speaking",
   listening: "Ready to listen", learner_speaking: "Listening…", processing: "Preparing response…",
   assessing: "Preparing feedback…", completed: "Conversation complete", recoverable_error: "Needs attention",
-};
+})[stateName] || stateName;
 
 function factoryStepper(labelsList, states) {
   return `<div class="factory-stepper">${labelsList.map((label, index) => `<div class="factory-step ${states[index] || "pending"}"><i>${states[index] === "done" ? "✓" : index + 1}</i><span>${label}</span></div>`).join("")}</div>`;
@@ -363,7 +453,7 @@ function renderConversationFactory(data = null) {
   const metric = turn?.timings || {};
   $("#conversation-factory").innerHTML = `<div class="factory-header"><div class="factory-heading"><h2>AI Factory</h2><span>Live pipeline</span></div>
     ${factoryStepper(["Capture", "Transcribe", "Generate", "Synthesize", "Listen"], states)}
-    <div class="factory-status"><span>${escapeHtml(labels[state.voiceState] || state.voiceState)}</span><span>Turn ${input.turn_count || state.factoryTurns.length || 0}</span></div></div>
+    <div class="factory-status"><span>${escapeHtml(factoryVoiceLabel(state.voiceState))}</span><span>Turn ${input.turn_count || state.factoryTurns.length || 0}</span></div></div>
     <div class="factory-body">
       <article class="factory-card"><h3>Backend processing</h3><div class="factory-metric"><span>Total measured latency</span><strong>${metric.total_backend ? `${metric.total_backend.toFixed(0)} ms` : "Pending"}</strong></div></article>
       <article class="factory-card"><h3>Audio ingestion</h3><p>Input source: ${input.input_modality ? title(input.input_modality) : "Waiting"}</p>${input.input_modality === "voice" ? waveformHtml(turn.waveform) : `<p>${input.input_modality === "text" ? "Skipped for text input." : input.input_modality === "authored_opening" ? "Skipped for authored opening." : "No captured audio yet."}</p>`}<p>Duration: ${input.input_modality === "voice" ? `${turn.duration.toFixed(1)} s` : "Not applicable"}</p></article>
@@ -379,7 +469,7 @@ function renderConversationFactory(data = null) {
 function setVoiceState(next, error = "") {
   state.voiceState = next;
   voice.orb.dataset.state = next;
-  voice.status.textContent = labels[next] || next;
+  voice.status.textContent = voiceLabel(next);
   voice.error.textContent = error;
   const accepts = ["listening", "learner_speaking"].includes(next);
   voice.input.disabled = !accepts;
@@ -465,7 +555,7 @@ function resetConversationUi() {
   voice.player.pause();
   voice.player.removeAttribute("src");
   voice.player.load();
-  voice.mute.textContent = "Mic";
+  voice.mute.textContent = t("voice.mic");
   sessionStorage.removeItem("lingua-active-session");
 }
 
@@ -552,14 +642,14 @@ async function play(data) {
   persistSession();
   if (!data.audio) {
     voice.replay.hidden = false;
-    setVoiceState("recoverable_error", data.message || "Tutor audio unavailable.");
+    setVoiceState("recoverable_error", localizeServerMessage(data.message) || t("error.audioUnavailable"));
     return;
   }
   voice.player.src = data.audio;
   voice.replay.hidden = true;
   setVoiceState("tutor_speaking");
   try { await voice.player.play(); }
-  catch { voice.replay.hidden = false; setVoiceState("recoverable_error", "Playback blocked. Press replay."); }
+  catch { voice.replay.hidden = false; setVoiceState("recoverable_error", t("error.playbackBlocked")); }
 }
 
 async function submitAudio(blob, capture) {
@@ -596,13 +686,13 @@ async function releaseAudio() {
 }
 
 async function startConversation(scenarioId) {
-  if (!activeLearner()) { notify("Create or select a learner first."); return; }
+  if (!activeLearner()) { notify(t("notice.select")); return; }
   state.generation += 1;
   await releaseAudio();
   resetConversationUi();
   state.scenario = scenarioId;
   const scenario = activeScenario();
-  $("#conversation-title").textContent = scenario.title;
+  $("#conversation-title").textContent = scenarioText(scenario, "title");
   $("#conversation-subtitle").textContent = `${activeLearner().level} · ${title(state.data.provider)} · ${state.data.privacy}`;
   $("#character-name").textContent = scenario.character;
   $("#character-avatar").innerHTML = avatarSvg(scenarioIndex());
@@ -618,7 +708,7 @@ async function startConversation(scenarioId) {
     await play(data);
   } catch (error) {
     await releaseAudio();
-    setVoiceState("idle", error.name === "NotAllowedError" ? "Microphone permission denied. Allow access, then choose scenario again." : error.message);
+    setVoiceState("idle", error.name === "NotAllowedError" ? t("error.microphoneDenied") : error.message);
   }
 }
 
@@ -660,7 +750,7 @@ voice.form.addEventListener("submit", async (event) => {
 voice.mute.addEventListener("click", async () => {
   state.muted = !state.muted;
   state.stream?.getAudioTracks().forEach((track) => { track.enabled = !state.muted; });
-  voice.mute.textContent = state.muted ? "Unmute" : "Mic";
+  voice.mute.textContent = state.muted ? t("voice.unmute") : t("voice.mic");
   if (state.muted) { stopRecorder(false); state.speakingAt = 0; state.silenceAt = 0; state.onsetAt = 0; }
   try {
     await api("/api/voice/mute", json("POST", {browser_id: state.browserId, session_id: state.sessionId, muted: state.muted}));
@@ -749,7 +839,7 @@ function renderPendingReview(feedback = {transcript_feedback: []}, assessedTurnI
   content.replaceChildren();
   const summary = document.createElement("section");
   summary.className = "review-summary";
-  summary.innerHTML = `<p class="eyebrow">Reviewing your conversation</p><h1>Reviewing your conversation</h1><p>Validated feedback appears as each assessment batch completes.</p><div class="review-stats"><div><strong>${state.messages.filter((item) => item.role === "learner").length}</strong><span>Learner turns</span></div><div><strong>${correctionCount(feedback.transcript_feedback || [])}</strong><span>Validated corrections</span></div><div><strong>${assessedTurnIds.length}</strong><span>Assessed turns</span></div></div><h2>Conversation transcript</h2>`;
+  summary.innerHTML = `<p class="eyebrow">${t("review.reviewing")}</p><h1>${t("review.reviewing")}</h1><p>${t("review.progressive")}</p><div class="review-stats"><div><strong>${formatNumber(state.messages.filter((item) => item.role === "learner").length)}</strong><span>${t("review.learnerTurns")}</span></div><div><strong>${formatNumber(correctionCount(feedback.transcript_feedback || []))}</strong><span>${t("review.corrections")}</span></div><div><strong>${formatNumber(assessedTurnIds.length)}</strong><span>${t("review.assessed")}</span></div></div><h2>${t("review.transcript")}</h2>`;
   content.append(summary, reviewTranscript(feedback));
   const assessed = new Set(assessedTurnIds);
   const failed = new Set(failedTurnIds);
@@ -758,7 +848,7 @@ function renderPendingReview(feedback = {transcript_feedback: []}, assessedTurnI
     if (!assessed.has(turnId)) {
       const pending = document.createElement("small");
       pending.className = "assessment-pending";
-      pending.textContent = failed.has(turnId) ? "Assessment failed; feedback unavailable" : "Assessment pending";
+      pending.textContent = failed.has(turnId) ? t("review.failedFeedback") : t("review.pending");
       item.querySelector(".message-bubble")?.append(pending);
     }
   });
@@ -767,12 +857,12 @@ function renderPendingReview(feedback = {transcript_feedback: []}, assessedTurnI
   const recommendationEvent = state.reviewEvents.filter((item) => item.type === "recommendations_complete" && item.data.attempt === state.reviewAttempt).at(-1)?.data;
   const failedEvent = state.reviewEvents.filter((item) => item.type === "failed" && item.data.attempt === state.reviewAttempt).at(-1)?.data;
   const recommendationPlaceholder = failedEvent
-    ? `<article class="factory-card"><p>Recommendations unavailable because review failed. Retry assessment or return to learning.</p></article>`
-    : `<article class="factory-card"><p>Recommendations will appear after learner evidence is updated.</p><div class="pending-line"></div><div class="pending-line"></div></article>`;
-  recommendations.innerHTML = `<h2>Practice this next</h2><div class="cards">${recommendationEvent ? recommendationEvent.recommendations.slice(0, 3).map((item) => `<article class="card"><span class="card-icon compass" aria-hidden="true"></span><span><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.explanation)}</p><span class="tag ${item.category}">${title(item.category)}</span></span></article>`).join("") : recommendationPlaceholder}</div>`;
+    ? `<article class="factory-card"><p>${t("review.recommendationsFailed")}</p></article>`
+    : `<article class="factory-card"><p>${t("review.recommendationsPending")}</p><div class="pending-line"></div><div class="pending-line"></div></article>`;
+  recommendations.innerHTML = `<h2>${t("review.practice")}</h2><div class="cards">${recommendationEvent ? recommendationEvent.recommendations.slice(0, 3).map((item) => `<article class="card"><span class="card-icon compass" aria-hidden="true"></span><span><h3>${escapeHtml(lessonText(item, "title"))}</h3><p>${escapeHtml(recommendationExplanation(item))}</p><span class="tag ${item.category}">${categoryLabel(item.category)}</span></span></article>`).join("") : recommendationPlaceholder}</div>`;
   content.append(recommendations);
-  $("#review-title").textContent = "Conversation review";
-  $("#review-subtitle").textContent = "Assessment in progress";
+  $("#review-title").textContent = t("review.title");
+  $("#review-subtitle").textContent = t("review.inProgress");
   $("#review-back").disabled = true;
   $("#review-retry").hidden = true;
   $("#conversation").hidden = true;
@@ -892,14 +982,14 @@ function connectSessionEvents() {
       coverage.assessedTurnIds,
       terminalFailed,
     );
-    $("#review-subtitle").textContent = `Review failed: ${data.message}`;
+    $("#review-subtitle").textContent = t("review.failed", {message: data.message});
     $("#review-retry").hidden = !data.retryable;
     $("#review-back").disabled = false;
     renderReviewFactory();
   });
   source.onerror = () => {
     if (!sessionIsCurrent(generation, sessionId, state)) return;
-    $("#review-subtitle").textContent = "Connection interrupted. Recovering review…";
+    $("#review-subtitle").textContent = t("review.interrupted");
     clearTimeout(state.reconnectTimer);
     state.reconnectTimer = setTimeout(() => recoverSessionStatus(generation, sessionId), 1200);
   };
@@ -913,17 +1003,17 @@ async function recoverSessionStatus(generation, sessionId) {
     if (!sessionIsCurrent(generation, sessionId, state)) return;
     if (data.state === "completed") await completeConversation(data.feedback);
     else if (data.state === "recoverable_error") {
-      $("#review-subtitle").textContent = "Review paused. Retry to continue.";
+      $("#review-subtitle").textContent = t("review.paused");
       $("#review-retry").hidden = false;
     } else if (state.recoveryAttempts < 5) connectSessionEvents();
     else {
       state.reviewSource?.close();
-      $("#review-subtitle").textContent = "Review connection could not recover. Retry assessment or return to learning.";
+      $("#review-subtitle").textContent = t("review.unrecoverable");
       $("#review-retry").hidden = data.finalization_attempt === 0;
       $("#review-back").disabled = false;
     }
   } catch (error) {
-    $("#review-subtitle").textContent = "Review recovery unavailable. Return safely and try a new conversation.";
+    $("#review-subtitle").textContent = t("review.recoveryUnavailable");
     $("#review-back").disabled = false;
     notify(error.message);
   }
@@ -975,16 +1065,16 @@ async function completeConversation(feedback) {
   content.replaceChildren();
   const summary = document.createElement("section");
   summary.className = "review-summary";
-  summary.innerHTML = `<p class="eyebrow">Conversation complete</p><h1>Nice work!</h1><div class="review-stats">
-    <div><strong>${feedback.turns}</strong><span>Learner turns</span></div><div><strong>${uniqueCorrections}</strong><span>Unique corrections</span></div>
-    <div><strong>${coverage}%</strong><span>Assessment coverage</span></div></div><h2>Conversation transcript</h2>`;
+  summary.innerHTML = `<p class="eyebrow">${t("review.complete")}</p><h1>${t("review.nice")}</h1><div class="review-stats">
+    <div><strong>${formatNumber(feedback.turns)}</strong><span>${t("review.learnerTurns")}</span></div><div><strong>${formatNumber(uniqueCorrections)}</strong><span>${t("review.unique")}</span></div>
+    <div><strong>${formatNumber(coverage)}%</strong><span>${t("review.coverage")}</span></div></div><h2>${t("review.transcript")}</h2>`;
   content.append(summary, reviewTranscript(feedback));
   const practice = document.createElement("section");
   practice.className = "review-practice";
-  practice.innerHTML = `<h2>Practice this next</h2><div class="cards">${(state.dashboard?.recommendations || []).slice(0, 3).map(recommendationCard).join("") || emptyState()}</div>`;
+  practice.innerHTML = `<h2>${t("review.practice")}</h2><div class="cards">${(state.dashboard?.recommendations || []).slice(0, 3).map(recommendationCard).join("") || emptyState()}</div>`;
   content.append(practice);
-  $("#review-subtitle").textContent = feedback.assessment_complete ? "Assessment complete" : "Partial assessment retained";
-  $("#review-title").textContent = "Conversation complete";
+  $("#review-subtitle").textContent = feedback.assessment_complete ? t("review.assessmentComplete") : t("review.partial");
+  $("#review-title").textContent = t("review.complete");
   $("#review-back").disabled = false;
   $("#review-retry").hidden = true;
   $("#conversation").hidden = true;
@@ -999,7 +1089,7 @@ $("#review-retry").addEventListener("click", async () => {
     await api("/api/voice/finalize-retry", json("POST", {browser_id: state.browserId, session_id: state.sessionId}));
     $("#review-retry").hidden = true;
     $("#review-back").disabled = true;
-    $("#review-subtitle").textContent = "Retrying assessment";
+    $("#review-subtitle").textContent = t("review.retrying");
     connectSessionEvents();
   } catch (error) { notify(error.message); }
 });
@@ -1015,8 +1105,8 @@ async function restoreSession() {
   state.generation += 1;
   const scenario = activeScenario();
   if (!scenario) { resetConversationUi(); return; }
-  $("#conversation-title").textContent = scenario.title;
-  $("#conversation-subtitle").textContent = `${activeLearner().level} · Restored session`;
+  $("#conversation-title").textContent = scenarioText(scenario, "title");
+  $("#conversation-subtitle").textContent = `${activeLearner().level} · ${t("voice.restored")}`;
   $("#character-name").textContent = scenario.character;
   $("#character-avatar").innerHTML = avatarSvg(scenarioIndex());
   voice.messages.replaceChildren();
@@ -1039,20 +1129,20 @@ async function restoreSession() {
       if (data.state === "recoverable_error" && data.finalization_attempt > 0) {
         await releaseAudio();
         renderPendingReview();
-        $("#review-subtitle").textContent = "Review paused. Retry to continue.";
+        $("#review-subtitle").textContent = t("review.paused");
         $("#review-retry").hidden = false;
         connectSessionEvents();
       }
-      else if (data.state === "recoverable_error") setVoiceState("recoverable_error", "Session restored. Choose Continue or Replay.");
-      else if (data.state === "tutor_speaking") setVoiceState("recoverable_error", "Session restored during playback. Replay tutor audio.");
-      else if (data.state === "processing") setVoiceState("recoverable_error", "Session is still finishing. Refresh status or end conversation.");
+      else if (data.state === "recoverable_error") setVoiceState("recoverable_error", t("voice.restoreError"));
+      else if (data.state === "tutor_speaking") setVoiceState("recoverable_error", t("error.restoredPlayback"));
+      else if (data.state === "processing") setVoiceState("recoverable_error", t("error.stillFinishing"));
       else setVoiceState("listening");
     }
   } catch {
     await releaseAudio();
     resetConversationUi();
     $("#conversation").hidden = true;
-    notify("Previous conversation expired. Start a new one.");
+    notify(t("notice.expired"));
   }
 }
 

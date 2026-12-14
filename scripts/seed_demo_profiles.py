@@ -65,7 +65,7 @@ def _add_event(
     )
     session = LearnerSession(
         learner_id=learner_id,
-        primary_language="Synthetic",
+        primary_language=database.get_learner(learner_id).primary_language,
         level=level,
         learning_goal="",
         session_id=session_id,
@@ -123,7 +123,7 @@ def seed(path: Path) -> None:
         )
         database.create_learner(
             "Synthetic C — Question practice",
-            "Tamil",
+            "Hindi",
             "A2",
             LearningGoal.TRAVEL,
             learner_id="synthetic-questions",

@@ -16,12 +16,22 @@
 [hidden] { display: none !important; }
 html { background: #fafcf9; }
 body {
+  font-family: Nunito, "Noto Sans Devanagari", "Nirmala UI", ui-rounded, system-ui, sans-serif;
+  line-height: 1.45;
   margin: 0;
   background: #fafcf9;
   color: var(--ink);
-  font-family: Nunito, ui-rounded, system-ui, sans-serif;
   font-size: 15px;
 }
+
+body[data-locale="hi"] button,
+body[data-locale="hi"] input,
+body[data-locale="hi"] select {
+  font-family: "Noto Sans Devanagari", "Nirmala UI", Inter, system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+button, .card, .profile-trigger, nav a { overflow-wrap: anywhere; }
 button, input, select { font: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {

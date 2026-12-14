@@ -5,6 +5,7 @@ import test from "node:test";
 const html = readFileSync("src/lingua/static/index.html", "utf8");
 const script = readFileSync("src/lingua/static/app.js", "utf8");
 const styles = readFileSync("src/lingua/static/styles.css", "utf8");
+const translations = readFileSync("src/lingua/static/i18n.js", "utf8");
 
 test("frontend exposes required learner views", () => {
   for (const page of ["learn", "speak", "practice", "progress"]) {
@@ -73,5 +74,6 @@ test("conversation and review use constrained internal scroll regions", () => {
 
 test("decorative metrics are explicitly identified", () => {
   assert.match(html, /Illustrative UI data; not learner metrics/);
-  assert.match(script, /Illustrative UI only/);
+  assert.match(script, /learn\.illustrative/);
+  assert.match(translations, /Illustrative UI only/);
 });
