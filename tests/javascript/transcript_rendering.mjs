@@ -219,8 +219,9 @@ const render = (entries, feedbackItems, coverage = {}) => {
     assert.match(second.textContent, /Not assessed/);
 }
 
-const stdin = fs.readFileSync(0, 'utf8').trim();
-if (stdin) {
+if (process.argv.includes('--stdin-payload')) {
+    const stdin = fs.readFileSync(0, 'utf8').trim();
+    assert.ok(stdin, 'Expected JSON payload on stdin with --stdin-payload');
     const payload = JSON.parse(stdin);
     const entry = learner(payload.turn_id, payload.original_response);
     const output = render([entry], [payload]);

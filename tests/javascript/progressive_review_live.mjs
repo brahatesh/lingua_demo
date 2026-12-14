@@ -92,6 +92,7 @@ try {
   await waitUntil("Boolean(document.querySelector('#create-form'))", "application initialization");
   await evaluate(`(async () => {
     localStorage.setItem("lingua-factory-mode", "true");
+    localStorage.setItem("lingua-interface-language", "english");
     const browserId = localStorage.getItem("lingua-browser-id");
     await fetch("/api/profiles", {
       method: "POST",
@@ -200,7 +201,13 @@ try {
   server?.kill("SIGTERM");
   const stopped = (process) => process.exitCode !== null
     ? Promise.resolve()
-    : new Promise((resolve) => process.once("exit", resolve));
+    : Promise.race([
+      new Promise((resolve) => process.once("exit", resolve)),
+      new Promise((resolve) => setTimeout(() => {
+        process.kill("SIGKILL");
+        resolve();
+      }, 3000)),
+    ]);
   await Promise.all([stopped(chrome), ...(server ? [stopped(server)] : [])]);
   rmSync(temporaryDirectory, {recursive: true, force: true, maxRetries: 3, retryDelay: 100});
 }

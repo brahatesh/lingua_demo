@@ -95,7 +95,7 @@ try {
   socket?.close(); chrome.kill("SIGTERM"); server.kill("SIGTERM");
   const stopped = (process) => process.exitCode !== null ? Promise.resolve() : Promise.race([
     new Promise((resolve) => process.once("exit", resolve)),
-    new Promise((resolve) => setTimeout(resolve, 3000)),
+    new Promise((resolve) => setTimeout(() => { process.kill("SIGKILL"); resolve(); }, 3000)),
   ]);
   await Promise.all([stopped(chrome), stopped(server)]);
   rmSync(temporaryDirectory, {recursive: true, force: true, maxRetries: 3, retryDelay: 100});

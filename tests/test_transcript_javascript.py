@@ -44,11 +44,12 @@ def test_javascript_renderer_accepts_overlapping_python_payload() -> None:
     script = Path(__file__).parent / "javascript" / "transcript_rendering.mjs"
 
     completed = subprocess.run(
-        ["node", str(script)],
+        ["node", str(script), "--stdin-payload"],
         input=json.dumps(payload),
         capture_output=True,
         check=False,
         text=True,
+        timeout=10,
     )
 
     assert completed.returncode == 0, completed.stderr
